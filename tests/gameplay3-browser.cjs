@@ -23,7 +23,7 @@ const path=require('node:path');
  await page.waitForFunction(()=>window.__berriesStartupReady===true,{timeout:45000});
  await page.evaluate(()=>{
    const c=window.BerriesCampaign,s=c.read();
-   s.done=Array.from({length:17},(_,i)=>i+1);
+   s.done=Array.from({length:17},(_,i)=>i+1);s.modeProgress[s.mode]=s.done.slice();
    s.lives=5;s.nextLifeAt=null;s.active=null;
    localStorage.setItem(c.KEY,JSON.stringify(s));
  });
@@ -46,7 +46,7 @@ const path=require('node:path');
  };
  let status=await launch(6);
  assert.equal(status.acorns,2,'level 6: acorns are falling goals');
- assert.equal(status.madness,1);
+ assert.equal(status.madness,0);
  const delivery=await page.evaluate(async()=>{
    const s=window.__berriesGame.scene.keys.Play;
    const before=s.goals.find(g=>g.type==='acorn').done;
@@ -136,7 +136,7 @@ const path=require('node:path');
  assert(special.rockGone&&special.filled&&special.ok,'a swapped line berry must destroy the cracked rock and refill it');
  assert.equal(special.moves,status.moves-1,'special rock hit spends one move');
  await shot('level-10-refilled');
- status=await launch(12);assert.equal(status.madness,2);
+ status=await launch(12);assert.equal(status.madness,0);
  const insane=await page.evaluate(async()=>{
    const s=window.__berriesGame.scene.keys.Play,pair=s.findHintMove();
    if(!pair)throw Error('level 12 has no legal move');

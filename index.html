@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="assets/map-digits.css" />
   <script>window.berriesDigitsReady=document.fonts.load('700 32px BerriesDigits','0123456789').catch(()=>[]);</script>
+  <script>window.BERRIES_PREVIEW=true;</script>
   <script src="vendor/phaser.min.js"></script>
 </head>
 <body>
@@ -20,13 +21,15 @@
   <script src="src/platform/local.js?v=base-20261015"></script>
   <script src="src/i18n/manager.js"></script>
   <script src="src/i18n/ru.js"></script>
-  <script src="src/campaign.js?v=mvp-20260928-daily4"></script>
+  <script src="src/campaign.js?v=wild-20261128-2"></script>
 <script src="src/optimized-images.js?v=web-images-1"></script>
-<script src="src/vertical_slice.js?v=popup-prewarm-2"></script>
-<script src="src/runtime_stable_v10.js?v=popup-prewarm-2"></script>
+<script src="src/vertical_slice.js?v=wild-20261128-2"></script>
+<script src="src/runtime_stable_v10.js?v=wild-20261128-2"></script>
 <script src="src/gameplay_cycle_3_core.js?v=gameplay-3"></script>
 <script src="src/royal_trail.js?v=gameplay-3"></script>
 <script src="src/gameplay_cycle_3_runtime.js?v=gameplay-3"></script>
+<script src="src/wild_berries_core.js?v=wild-20261128-2"></script>
+<script src="src/wild_berries_runtime.js?v=wild-20261128-2"></script>
 <script>
 const field=document.getElementById('game-shell');
 for(const event of ['contextmenu','dragstart','selectstart'])field.addEventListener(event,e=>e.preventDefault());
