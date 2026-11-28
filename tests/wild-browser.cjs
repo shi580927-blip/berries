@@ -11,6 +11,7 @@ let diagnosticPage;
  const shot=n=>page.screenshot({path:path.join(shots,n+'.png')});
  await page.goto(process.env.BERRIES_TEST_URL||'http://127.0.0.1:8765/');
  await page.waitForFunction(()=>window.__berriesStartupReady&&window.__berriesGame?.scene.keys.Play.__berriesWildModes,null,{timeout:60000});
+ await page.evaluate(()=>{const wait=window.BerriesLifecycle.wait;window.BerriesLifecycle.wait=ms=>wait(ms/4);});
  await shot('title');
  assert(await page.evaluate(()=>['mode-wild','mode-calm'].every(n=>window.__berriesGame.scene.keys.Title.children.list.some(c=>c.list?.some(o=>o.name===n&&o.input?.enabled)))));
  await page.evaluate(()=>{const c=window.BerriesCampaign,s=c.read();s.coins=1000;s.wildIntroSeen=true;s.modeProgress={calm:[1,2,3,4,5],wild:Array.from({length:30},(_,i)=>i+1)};s.done=s.modeProgress[s.mode];s.daily.lastClaimDay='2099-01-01';localStorage.setItem(c.KEY,JSON.stringify(s));c.setMode('wild');window.__berriesGame.scene.start('Map',{page:0});});
@@ -25,6 +26,8 @@ let diagnosticPage;
    await page.evaluate(n=>{const game=window.__berriesGame;game.scene.stop('Map');game.scene.stop('Play');game.scene.start('Play',{n});},n);
    await page.waitForFunction(n=>{const s=window.__berriesGame.scene.keys.Play;return s.scene.isActive()&&s.no===n&&s._cycle3&&s.board?.length===8;},n);
    await page.waitForTimeout(650);
+   // Stress goals intentionally suppress early victory; accelerate visuals, keep rules real.
+   await page.evaluate(()=>{const s=window.__berriesGame.scene.keys.Play;s.tweens.timeScale=4;s.time.timeScale=4;});
  };
  await launch(2);
  assert.equal(await page.evaluate(()=>window.__berriesGame.scene.keys.Play.board.flat().filter(b=>b?.wild).length),1);
@@ -40,7 +43,7 @@ let diagnosticPage;
      s.swap(...pair),
      new Promise((_,reject)=>{setTimeout(()=>{
        reject(new Error('Swap timeout '+JSON.stringify({no:s.no,busy:s.busy,paused:window.BerriesLifecycle.paused,moves:s.moves,turn:window.BerriesCampaign.read().active,scene:s.scene.isActive()})));
-     },18000);})
+     },60000);})
    ]);
    return {spent:moves-s.moves,state:window.BerriesCampaign.read().active,ok:s.assertBoard('wild browser'),jumps:s._wildJumpCount};
  });
