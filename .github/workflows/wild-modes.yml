@@ -29,7 +29,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
           npm install --no-save playwright@1.56.1
-          npx playwright install --with-deps chromium
       - name: Build SDK-free release
         env:
           BERRIES_RELEASE_NAME: berries_wild_modes_test.zip
@@ -38,6 +37,9 @@ jobs:
         env:
           BERRIES_SCREENSHOTS: wild-screenshots
         run: |
+          BERRIES_CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$BERRIES_CHROMIUM_PATH"
+          export BERRIES_CHROMIUM_PATH
           python3 -m http.server 8765 --directory release >/tmp/berries-wild.log 2>&1 &
           node tests/wild-browser.cjs
           node tests/gameplay3-browser.cjs

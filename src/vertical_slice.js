@@ -115,7 +115,7 @@ function ensureCoreAssets(scene){
     I('level_done_new','assets/ui/buttons/level_completed5.png');
     I('level_current_new','assets/ui/buttons/level_current7.png');
     I('level_locked_new','assets/ui/buttons/level_completed7.png');
-    I('map_header_levels','assets/ui/buttons/button_wood.png');
+    I('map_header_levels','assets/map/map_header_levels.png');
     I('map_calm','assets/map/modes/map_calm.webp');
     I('map_wild','assets/map/modes/map_wild.webp');
     I('gamebg_wild','assets/backgrounds/background_game_wild.webp');

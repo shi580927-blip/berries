@@ -23,7 +23,7 @@
      const matches=G.tileMatches(copy);
      if(matches.size<3)continue; // No speculative neutral/harmful shuffles.
      // Never accidentally trigger an existing special elsewhere in the match.
-     if([...matches].some(k=>{const [r,c]=k.split(',').map(Number);return copy[r][c]?.sp||blocked.has(k)}))continue;
+     if([...matches].some(k=>{const [r,c]=k.split(',').map(Number);return copy[r][c]?.sp||blocked.has(k)||protectedCells.has(k)}))continue;
      let score=matches.size;
      for(const k of matches){const [r,c]=k.split(',').map(Number);
        if(goals.some(g=>g.type==='berry'&&g.id===copy[r][c]?.id&&g.done<g.need))score+=3;
