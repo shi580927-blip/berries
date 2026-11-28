@@ -12,7 +12,7 @@ for(const level of LEVELS)for(let seed=1;seed<=15;seed++){
  for(let n=0;n<120&&!game.finished;n++){
    const action=bestAction(game);assert(action,'settled board always has an action');
    const moves=game.moves;const result=action.kind==='lantern'?game.lantern(action.at):game.swap(action.a,action.b);assert(result.ok);actions++;
-   assert.equal(game.moves,moves-(action.kind==='swap'?1:0));
+   const bonus=result.phases.reduce((n,p)=>n+(p.bonus||0),0);assert.equal(game.moves,moves-(action.kind==='swap'?1:0)+bonus);
    assert.equal(game.board.length,49);assert(game.board.every(Boolean));assert.equal(new Set(game.board.map(t=>t.uid)).size,49);
    assert.equal(runs(game.board).length,0,'all cascades end on a settled board');assert(legalMoves(game.board).length,'no dead boards');
    assert(game.energy>=0&&game.energy<=9);assert(game.moves>=0);
@@ -35,6 +35,15 @@ g.board=simple();g.board[0].special='row';g.board[3].special='column';g.board[24
 const expanded=g.expand(new Set([0]));assert(expanded.has(3)&&expanded.has(24)&&expanded.has(25),'specials chain through row, column and bomb');
 g.energy=CHARGE;g.light=0;g.finished=false;const count=g.moves;assert(g.lantern(24).ok);assert.equal(g.moves,count);assert.equal(g.light,1);assert.equal(g.energy,0,'lantern cannot charge itself');
 g.finished=false;g.usedShuffle=false;const shMoves=g.moves;assert(g.shuffle().ok);assert(!g.shuffle().ok);assert.equal(g.moves,shMoves);
+// Express mail is predictable, survives reload, and cannot be farmed every move.
+const courier=new Game({...LEVELS[2],moves:40,goals:[{kind:'express',need:99}]},93821);
+const deadline=courier.express.left,untouched=JSON.stringify(courier.export());assert(!courier.swap(0,48).ok);assert.equal(JSON.stringify(courier.export()),untouched);
+const firstExpress=bestAction(courier);const firstResult=firstExpress.kind==='swap'?courier.swap(firstExpress.a,firstExpress.b):courier.lantern(firstExpress.at);assert(firstResult.ok);
+assert.equal(courier.expressDelivered,1,'a reachable urgent letter can be delivered intentionally');assert.equal(courier.express,null);assert.equal(courier.expressWait,2);
+assert.deepEqual(Game.restore(courier.export()).export(),courier.export(),'mail cooldown survives restoration');
+const uidSet=new Set(courier.board.map(t=>t.uid));courier.express={uid:courier.board[0].uid,left:3};courier.expressWait=0;
+for(let n=0;n<3;n++){const phases=[];courier.advanceExpress(phases);if(n<2)assert.equal(courier.express.left,2-n);else assert(phases.some(p=>p.event==='departed'),'unclaimed letter departs after exactly three player moves');}
+const oldSave=new Game(LEVELS[2],118).export();delete oldSave.express;delete oldSave.expressWait;delete oldSave.expressDelivered;const upgraded=Game.restore(oldSave);assert.deepEqual(upgraded.board,oldSave.board);assert(upgraded.express,'v1 save gains mail without losing its board');
 const memory={},storage={getItem:k=>memory[k]??null,setItem:(k,v)=>memory[k]=v};
 const record=new Record(storage);assert.equal(record.unlocked(),1);assert.equal(record.begin(LEVELS[1]),null,'locked stations stay locked');
 for(const level of LEVELS){let success=null;for(let n=1;n<=12;n++){const test=new Game(level,level.seed+n*79);if(solve(test)){success=test;break;}}assert(success,'all twelve stations are achievable');assert(record.complete(success));}

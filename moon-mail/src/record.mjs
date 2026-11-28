@@ -1,4 +1,4 @@
-import {Game} from './core.mjs';
+import {Game} from './core.mjs?v=2';
 export const KEY='mintyberries_moon_mail_v1';
 const defaults=()=>({version:1,stars:{},freeDone:0,attempts:{},active:null,seen:{},sound:true,music:false,lastArrival:null});
 export class Record{
