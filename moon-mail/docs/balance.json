@@ -1,0 +1,122 @@
+[
+  {
+    "station": 1,
+    "name": "Перрон сонных сов",
+    "moves": 16,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 12.3,
+    "maxChain": 8
+  },
+  {
+    "station": 2,
+    "name": "Пекарня на третьей ветке",
+    "moves": 17,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 12.3,
+    "maxChain": 6
+  },
+  {
+    "station": 3,
+    "name": "Мост тихих улиток",
+    "moves": 18,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 10.1,
+    "maxChain": 6
+  },
+  {
+    "station": 4,
+    "name": "Маяк светлячков",
+    "moves": 20,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 11.3,
+    "maxChain": 7
+  },
+  {
+    "station": 5,
+    "name": "Облачный виадук",
+    "moves": 22,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 9,
+    "maxChain": 7
+  },
+  {
+    "station": 6,
+    "name": "Мастерская тёплого ветра",
+    "moves": 22,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 9.6,
+    "maxChain": 5
+  },
+  {
+    "station": 7,
+    "name": "Сад потерянных писем",
+    "moves": 23,
+    "samples": 30,
+    "wins": 27,
+    "winRate": 90,
+    "averageMovesLeft": 9.7,
+    "maxChain": 7
+  },
+  {
+    "station": 8,
+    "name": "Звонница в сиреневом тумане",
+    "moves": 24,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 11.3,
+    "maxChain": 6
+  },
+  {
+    "station": 9,
+    "name": "Луг ранних фонарей",
+    "moves": 24,
+    "samples": 30,
+    "wins": 28,
+    "winRate": 93,
+    "averageMovesLeft": 8.3,
+    "maxChain": 6
+  },
+  {
+    "station": 10,
+    "name": "Почта первого луча",
+    "moves": 24,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 10.1,
+    "maxChain": 5
+  },
+  {
+    "station": 11,
+    "name": "Сад на краю неба",
+    "moves": 26,
+    "samples": 30,
+    "wins": 30,
+    "winRate": 100,
+    "averageMovesLeft": 9.4,
+    "maxChain": 7
+  },
+  {
+    "station": 12,
+    "name": "Обсерватория рассвета",
+    "moves": 27,
+    "samples": 30,
+    "wins": 28,
+    "winRate": 93,
+    "averageMovesLeft": 12.1,
+    "maxChain": 7
+  }
+]

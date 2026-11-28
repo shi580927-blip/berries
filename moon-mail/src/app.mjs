@@ -1,0 +1,208 @@
+import {Game,GOODS,CHARGE,SIZE,adjacent,legalMoves,runs} from './core.mjs';
+import {LEVELS,ACTS,freeLevel} from './story.mjs';
+import {Record} from './record.mjs';
+import {Sound} from './sound.mjs';
+
+const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const screen=$('#screen'),dialog=$('#dialog'),back=$('#landscape'),particles=$('#particles');
+let storage;try{storage=window.localStorage;}catch{storage={getItem:()=>null,setItem:()=>{throw Error('storage unavailable')}};}
+const record=new Record(storage),sound=new Sound(record);
+let view='home',game=null,selected=null,focused=0,targeting=false,busy=false,revision=0,hintTimer=null,toastTimer=null,drag=null,skipClick=false,keyboardInput=false;
+const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const API={ready:false,record,get game(){return game},get view(){return view},get busy(){return busy},get selected(){return selected}};
+window.MoonMail=API;
+
+function toast(text){clearTimeout(toastTimer);const el=$('#toast');el.textContent=text;el.classList.add('show');toastTimer=setTimeout(()=>el.classList.remove('show'),3100);}
+function background(act=0){back.style.backgroundImage=`linear-gradient(90deg,#061d2c00,#061d2c44),url('assets/${ACTS[act%3].art}')`;}
+function changeView(next){revision++;view=next;busy=false;selected=null;targeting=false;clearTimeout(hintTimer);clearTimeout(toastTimer);$('#toast').classList.remove('show');particles.replaceChildren();document.body.classList.toggle('play-shell',next==='play');if(dialog.open)dialog.close();screen.replaceChildren();window.scrollTo({top:0,behavior:'instant'});}
+function settings(){
+ $('#sound').textContent='Звук: '+(record.state.sound?'вкл':'выкл');$('#sound').setAttribute('aria-pressed',String(record.state.sound));
+ $('#music').textContent='Музыка: '+(record.state.music?'вкл':'выкл');$('#music').setAttribute('aria-pressed',String(record.state.music));
+}
+function save(game){record.checkpoint(game);if(!record.available&&!save.warned){save.warned=true;toast('Браузер не разрешил сохранить рейс. Прогресс останется до закрытия страницы.');}}
+function button(text,id,cls='primary'){return `<button class="${cls}" id="${id}">${text}</button>`;}
+function openDialog({title,kicker='Лунная почта',body='',buttons=[],closable=true}){
+ if(dialog.open)dialog.close();
+ dialog.oncancel=event=>{if(!closable)event.preventDefault();};
+ dialog.innerHTML=`<div class="dialog-inner">${closable?'<button class="close-dialog" aria-label="Закрыть">×</button>':''}<div class="eyebrow">${E(kicker)}</div><h2 id="dialog-title">${E(title)}</h2><div class="dialog-copy">${body}</div><div class="dialog-actions">${buttons.map((b,i)=>`<button data-action="${i}" class="${b.secondary?'secondary':'primary'}">${E(b.text)}</button>`).join('')}</div></div>`;
+ dialog.querySelector('.close-dialog')?.addEventListener('click',()=>dialog.close());
+ for(const el of dialog.querySelectorAll('[data-action]'))el.addEventListener('click',()=>{const cb=buttons[Number(el.dataset.action)].action;dialog.close();sound.unlock();cb?.();});
+ dialog.showModal();
+}
+function levelForNext(){return record.unlocked()>12?freeLevel(record.state.freeDone+1):LEVELS[record.unlocked()-1];}
+function home(){
+ changeView('home');const unlocked=record.unlocked(),active=record.state.active;
+ background(active?.level?.act??(unlocked>12?2:LEVELS[unlocked-1].act));
+ const title=active&&!active.finished?'Продолжить доставку':active?.finished?'Повторить станцию':unlocked>12?'В свободный рейс':'Начать ночной рейс';
+ screen.innerHTML=`<section class="home-layout"><div class="home-character"><img src="assets/owl.webp" alt="Филя, совёнок — проводник Лунной почты"><div class="conductor-note">«Почта должна дойти.<br>Даже если адрес —<br><em>„Где-то после полуночи“</em>».<br>— Филя, проводник</div></div><div class="home-card"><div class="postmark"><span>ЛУННАЯ</span><b>12</b><small>СТАНЦИЙ</small></div><div class="eyebrow">Уютное приключение три в ряд</div><h1>ЛУННАЯ<span>ПОЧТА</span></h1><p class="subtitle">Ягодный рейс</p><p class="home-copy">Ночной поезд, необычные посылки и один рассвет с потерянным адресом. Поможем ему добраться?</p><div class="home-stat"><span><b>${Object.keys(record.state.stars).length} / 12</b>доставок</span><span><b>${record.totalStars()} / 36</b>звёзд на маршруте</span>${record.state.freeDone?`<span><b>${record.state.freeDone}</b>свободных рейсов</span>`:''}</div><div class="home-actions">${button(title,'continue')}<div class="small-actions">${button('Маршрут','route','secondary')}${button('Открытки','journal','secondary')}</div></div></div></section>`;
+ $('#continue').onclick=()=>{
+   sound.unlock();
+   if(record.state.active){try{const restored=Game.restore(record.state.active);if(!restored.finished){play(restored);return;}if(restored.won()){record.complete(restored);home();return;}prepare(restored.level.free?freeLevel(restored.level.free):LEVELS[restored.level.id-1]);return;}catch{}}
+   prepare(levelForNext());
+ };
+ $('#route').onclick=route;$('#journal').onclick=journal;
+}
+function route(){
+ changeView('route');background(Math.min(2,Math.floor((record.unlocked()-1)/4)));
+ const unlocked=record.unlocked();
+ screen.innerHTML=`<section class="route"><div class="screen-heading"><div><div class="eyebrow">Ночь от первого письма до рассвета</div><h2>Маршрут рейса</h2><p>На каждой станции ждут посылку.<br>Все попытки — без ожидания. К пройденным станциям можно вернуться.</p></div><div class="postmark"><span>СОБРАНО</span><b>${record.totalStars()}</b><small>ИЗ 36 ЗВЁЗД</small></div></div><div class="chapters">${ACTS.map((act,a)=>`<section class="chapter"><div class="chapter-art" style="background-image:url('assets/${act.art}')"><div class="chapter-title"><small>Глава ${['I','II','III'][a]}</small><h3>${E(act.name)}</h3></div></div><div class="stops">${LEVELS.slice(a*4,a*4+4).map(l=>{const stars=record.state.stars[l.id]||0,locked=l.id>unlocked;return `<button class="stop ${stars?'done':l.id===unlocked?'current':''}" data-level="${l.id}" ${locked?'disabled':''}><span class="stop-number">${l.id}</span><span class="stop-copy"><b>${E(l.name)}</b><small>${locked?'Пока закрыто':stars?'★'.repeat(stars)+'☆'.repeat(3-stars):'Здесь ждут письмо'}</small></span>${locked?'<span aria-label="Закрыто">⌑</span>':''}</button>`;}).join('')}</div></section>`).join('')}</div><div class="route-footer">${button('Главное меню','route-home','secondary')}${button('Открытки рейса','route-journal','secondary')}${unlocked>12?button('Свободный рейс № '+(record.state.freeDone+1),'free-route'):''}</div></section>`;
+ for(const el of screen.querySelectorAll('[data-level]'))el.onclick=()=>prepare(LEVELS[Number(el.dataset.level)-1]);
+ $('#route-home').onclick=home;$('#route-journal').onclick=journal;if($('#free-route'))$('#free-route').onclick=()=>prepare(freeLevel(record.state.freeDone+1));
+}
+function prepare(level){
+ if(!API.ready){toast('Погрузка почти закончена…');return;}
+ if((level.free&&record.unlocked()<13)||(!level.free&&level.id>record.unlocked()))return;
+ background(level.act);
+ const icons=level.goals.map(g=>g.kind==='goods'?GOODS[g.type].name:g.kind==='seal'?'Почтовые пломбы':'Зажечь фонарь').join(' · ');
+ openDialog({title:level.name,kicker:level.free?'Свободный рейс':`Станция ${level.id} из 12 · ${ACTS[level.act].name}`,body:`<span class="letter-seal" aria-hidden="true">☾</span><p>${E(level.before)}</p><p style="font-size:12px;color:#b9d8cc">Заказ: ${E(icons)}.<br>Ходов: ${level.moves}. Можно вернуться и попробовать снова.</p>`,buttons:[{text:'На станцию',action:()=>{const next=record.begin(level);if(next)play(next);}},{text:'Позже',secondary:true,action:()=>background(view==='play'?game.level.act:Math.min(2,Math.floor((record.unlocked()-1)/4)))}]});
+}
+function goalHTML(goal,snap){
+ const done=goal.kind==='seal'?snap.sealsCleared:goal.kind==='light'?snap.light:snap.collected[goal.type];
+ const name=goal.kind==='goods'?GOODS[goal.type].name:goal.kind==='seal'?'Пломбы':'Зажечь фонарь';
+ const icon=goal.kind==='goods'?`<img src="assets/${GOODS[goal.type].file}" alt="">`:goal.kind==='seal'?'✦':'☼';
+ return `<div class="goal ${done>=goal.need?'complete':''}" data-kind="${goal.kind}" data-type="${goal.type??''}"><span class="goal-icon">${icon}</span><span class="goal-label"><span>${E(name)}</span><b>${Math.min(done,goal.need)} / ${goal.need}</b></span></div>`;
+}
+function play(next){
+ changeView('play');game=next;focused=0;background(game.level.act);const l=game.level;
+ screen.innerHTML=`<section class="station-bar"><div><div class="eyebrow">${l.free?'Свободный рейс № '+l.free:`Станция ${l.id} / 12`} · ${E(ACTS[l.act].name)}</div><h2>${E(l.name)}</h2></div><div class="moves" aria-label="Осталось ходов"><b id="moves">${game.moves}</b><small>ходов</small></div></section><section class="play-layout"><aside class="order-panel"><div class="order-paper"><div class="eyebrow">Доставить лично</div><h3>${E(l.parcel)}</h3><div class="goals" id="goals"></div></div><div class="conductor"><img src="assets/owl.webp" alt="Проводник Филя"><p id="quip">«Не спешите. Письма любят,<br>когда их собирают с толком».</p></div></aside><div class="board-zone"><div class="board-frame"><div class="board" id="board" role="grid" aria-label="Поле посылок, семь на семь" aria-rowcount="7" aria-colcount="7"></div></div><p class="board-note" id="board-note">Меняйте соседние посылки. Три одинаковых — в отправку.</p></div><aside class="side-panel"><section class="lamp-card"><div class="lamp-icon" aria-hidden="true">☼</div><h3>Ночной фонарь</h3><p>Сочетания заряжают свет.<br>Он расчистит строку и столбец.</p><div class="energy-track" role="progressbar" aria-label="Заряд фонаря" aria-valuemin="0" aria-valuemax="9" id="energy"><i></i></div>${button('Ещё немного света','lamp')}</section><div class="side-actions">${button('Подсказка <small>без потери хода</small>','hint','secondary')}${button('Перемешать <small>1 на станцию</small>','shuffle','secondary')}${button('К маршруту <small>прогресс сохранится</small>','play-route','secondary')}</div><div class="score-card"><span>ОЧКИ РЕЙСА</span><b id="score">0</b></div><p class="side-note">4 в ряд — спецпосылка.<br>5 в ряд — посылка-радуга.</p></aside></section>`;
+ $('#lamp').onclick=()=>{sound.unlock();if(busy||game.finished)return;if(game.energy<CHARGE){toast('Зарядите фонарь сочетаниями: '+game.energy+' из '+CHARGE+'.');return;}targeting=!targeting;selected=null;renderBoard(game.snapshot());$('#board-note').textContent=targeting?'Выберите клетку: свет очистит её строку и столбец.':'Меняйте соседние посылки.';updateHUD(game.snapshot());};
+ $('#hint').onclick=()=>showHint(true);
+ $('#shuffle').onclick=()=>{sound.unlock();if(busy)return;const result=game.shuffle();if(!result.ok){toast('На этой станции перемешивание уже использовано. Подсказка по-прежнему бесплатна.');return;}act(result);};
+ $('#play-route').onclick=()=>{save(game);route();};
+ $('#board').addEventListener('click',event=>{
+   const tile=event.target.closest('[data-cell]');if(!tile)return;if(skipClick){skipClick=false;return;}keyboardInput=event.detail===0;tap(Number(tile.dataset.cell));if(keyboardInput)focusCell();
+ });
+ $('#board').addEventListener('pointerdown',event=>{keyboardInput=false;const tile=event.target.closest('[data-cell]');if(tile)drag={at:Number(tile.dataset.cell),x:event.clientX,y:event.clientY};});
+ $('#board').addEventListener('pointerup',event=>{
+   if(!drag)return;const start=drag;drag=null;const dx=event.clientX-start.x,dy=event.clientY-start.y;
+   if(Math.max(Math.abs(dx),Math.abs(dy))<18)return;
+   const end=start.at+(Math.abs(dx)>Math.abs(dy)?(dx>0?1:-1):(dy>0?7:-7));
+   if(adjacent(start.at,end)){skipClick=true;setTimeout(()=>{skipClick=false;},0);selected=null;attempt(start.at,end);}
+ });
+ $('#board').addEventListener('pointercancel',()=>{drag=null;});
+ $('#board').addEventListener('keydown',event=>{
+   keyboardInput=true;
+   const cell=event.target.closest('[data-cell]');if(cell)focused=Number(cell.dataset.cell);
+   const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
+   if(delta!==undefined){event.preventDefault();const n=focused+delta;if(adjacent(focused,n)){focused=n;focusCell();}}
+   else if(event.key==='Escape'){selected=null;targeting=false;renderBoard(game.snapshot());updateHUD(game.snapshot());focusCell();}
+ });
+ updateHUD(game.snapshot());renderBoard(game.snapshot());save(game);scheduleHint();
+ if(l.id===1&&!record.state.stars[1])toast('Нажмите на посылку, затем на соседнюю. Или проведите пальцем.');
+}
+function updateHUD(snap){
+ if(view!=='play'||!$('#moves'))return;
+ $('#moves').textContent=snap.moves;$('#moves').style.color=snap.moves<=5?'#ffb390':'';
+ $('#goals').innerHTML=game.level.goals.map(g=>goalHTML(g,snap)).join('');
+ $('#energy i').style.width=(snap.energy/CHARGE*100)+'%';$('#energy').setAttribute('aria-valuenow',String(snap.energy));
+ const lamp=$('#lamp');lamp.textContent=targeting?'Отменить выбор':snap.energy>=CHARGE?'Зажечь фонарь':snap.energy+' / '+CHARGE+' · ещё заряжаем';lamp.disabled=busy||snap.energy<CHARGE;
+ $('#shuffle').disabled=busy||game.usedShuffle;$('#shuffle').style.opacity=game.usedShuffle?'.5':'';
+ $('#hint').disabled=busy;$('#score').textContent=snap.score.toLocaleString('ru-RU');
+}
+function renderBoard(snap){
+ if(view!=='play'||!$('#board'))return;
+ const board=$('#board'),positions=new Map();for(const im of board.querySelectorAll('img[data-uid]'))positions.set(Number(im.dataset.uid),im.getBoundingClientRect());
+ const sealed=new Set(snap.seals);
+ board.innerHTML=snap.board.map((tile,i)=>{
+   const good=tile?GOODS[tile.type]:null,special=tile?.special;
+   const desc=good?good.name+(sealed.has(i)?', почтовая пломба':'')+(special?', спецпосылка':''):'Отправлено';
+   return `<button class="tile ${sealed.has(i)?'sealed':''} ${selected===i?'selected':''} ${targeting?'targeting':''} ${!tile?'empty':''} ${special?'special-'+special:''}" data-cell="${i}" role="gridcell" aria-rowindex="${Math.floor(i/7)+1}" aria-colindex="${i%7+1}" aria-label="${E(desc)}" aria-selected="${selected===i}" tabindex="${focused===i?'0':'-1'}" ${busy||!tile?'disabled':''}>${tile?`<img src="assets/${good.file}" alt="" draggable="false" data-uid="${tile.uid}">`:''}${sealed.has(i)?'<span class="seal-mark" aria-hidden="true">✦</span>':''}${special?'<span class="special-mark" aria-hidden="true"></span>':''}</button>`;
+ }).join('');
+ if(!reduced())for(const im of board.querySelectorAll('img[data-uid]')){
+   const old=positions.get(Number(im.dataset.uid)),now=im.getBoundingClientRect();
+   if(old&&Math.hypot(old.x-now.x,old.y-now.y)>4)im.animate([{transform:`translate(${old.x-now.x}px,${old.y-now.y}px)`},{transform:'translate(0,0)'}],{duration:170,easing:'cubic-bezier(.2,.65,.3,1)'});
+   else if(!old)im.animate([{opacity:.2,transform:'translateY(-17px) scale(.7)'},{opacity:1,transform:'none'}],{duration:170,easing:'ease-out'});
+ }
+}
+function focusCell(){const board=$('#board');if(!board)return;for(const el of board.querySelectorAll('[data-cell]'))el.tabIndex=Number(el.dataset.cell)===focused?0:-1;board.querySelector(`[data-cell="${focused}"]`)?.focus({preventScroll:true});}
+function tap(at){
+ sound.unlock();if(busy||game.finished)return;clearHint();focused=at;
+ if(targeting){targeting=false;const result=game.lantern(at);if(result.ok){sound.play('lantern');act(result);}return;}
+ if(selected===null){selected=at;renderBoard(game.snapshot());return;}
+ if(selected===at){selected=null;renderBoard(game.snapshot());return;}
+ if(!adjacent(selected,at)){selected=at;renderBoard(game.snapshot());return;}
+ const from=selected;selected=null;attempt(from,at);
+}
+function attempt(a,b){
+ if(busy||game.finished)return;sound.unlock();clearHint();selected=null;
+ const result=game.swap(a,b);
+ if(!result.ok){sound.play('bad');renderBoard(game.snapshot());const tile=$(`[data-cell="${a}"]`);if(tile&&!reduced())tile.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}],{duration:200});scheduleHint();return;}
+ sound.play('swap');act(result);
+}
+function animate(el,frames,options){if(reduced()){el.remove();return;}const anim=el.animate(frames,options);anim.finished.then(()=>el.remove()).catch(()=>el.remove());}
+function sparkle(x,y,color,count=5){
+ if(reduced())return;
+ for(let i=0;i<count;i++){const p=document.createElement('span');p.className='particle';p.style.cssText=`left:${x}px;top:${y}px;background:${color};color:${color};`;particles.append(p);const a=Math.random()*Math.PI*2,d=18+Math.random()*44;animate(p,[{opacity:1,transform:'translate(-50%,-50%) scale(1)'},{opacity:0,transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d}px) scale(.2)`}],{duration:400+Math.random()*180,easing:'ease-out'});}
+}
+function clearEffects(phase){
+ const removed=phase.removed||[];
+ for(const item of removed){
+   const tile=$(`[data-cell="${item.at}"]`);if(!tile)continue;const r=tile.getBoundingClientRect(),good=GOODS[item.type];sparkle(r.x+r.width/2,r.y+r.height/2,good.color,phase.chain>1?6:4);
+   if(reduced())continue;
+   const goal=$(`.goal[data-kind="goods"][data-type="${item.type}"] .goal-icon`);
+   if(goal&&Math.random()<.5){const target=goal.getBoundingClientRect(),im=document.createElement('img');im.src='assets/'+good.file;im.className='fly-good';im.style.left=(r.x+r.width/2-16)+'px';im.style.top=(r.y+r.height/2-16)+'px';particles.append(im);animate(im,[{opacity:.9,transform:'scale(1)'},{opacity:.15,transform:`translate(${target.x-r.x}px,${target.y-r.y}px) scale(.35)`}],{duration:620,easing:'cubic-bezier(.25,.65,.4,1)'});}
+ }
+ if(phase.chain>=2){const banner=document.createElement('div');banner.className='chain-label';banner.textContent=phase.chain>=4?'Почтовое чудо!':phase.chain===3?'Экспресс-доставка!':'Посылки летят!';$('.board-zone')?.append(banner);setTimeout(()=>banner.remove(),900);}
+}
+async function act(result){
+ if(!result.ok)return;busy=true;targeting=false;selected=null;clearHint();const token=revision;save(game);
+ try{
+   for(const phase of result.phases){
+     if(view!=='play'||revision!==token)return;
+     if(phase.kind==='clear'){clearEffects(phase);sound.play('match',phase.chain);}
+     renderBoard(phase);updateHUD(phase);
+     if(phase.creation)toast(phase.creation.special==='rainbow'?'Посылка-радуга! Поменяйте её с нужным цветом.':phase.creation.special==='bomb'?'Большая спецпосылка! Сработает при перестановке.':'Спецпосылка расчистит целую линию.');
+     await new Promise(r=>setTimeout(r,reduced()?20:phase.kind==='clear'?155:phase.kind==='swap'?170:185));
+   }
+ }finally{if(revision===token&&view==='play'){busy=false;updateHUD(game.snapshot());renderBoard(game.snapshot());if(keyboardInput)focusCell();}}
+ if(revision!==token||view!=='play')return;
+ if(game.won()){win();return;}if(game.lost()){lose();return;}
+ const done=game.goals().filter(g=>g.done>=g.need).length;
+ $('#quip').textContent=done?'«Одна посылка уже на месте. Остальным — приготовиться!»':game.energy>=CHARGE?'«Фонарь готов. Свет сегодня за наш счёт».':'«Каждое хорошее сочетание — маленькое письмо удаче». ';
+ scheduleHint();
+}
+function clearHint(){clearTimeout(hintTimer);for(const el of document.querySelectorAll('.hint'))el.classList.remove('hint');}
+function bestHint(){
+ const moves=legalMoves(game.board);let best=moves[0],score=-Infinity;
+ for(const [a,b] of moves){const board=game.board.slice();[board[a],board[b]]=[board[b],board[a]];const cells=new Set(runs(board).flatMap(g=>g.cells));let value=cells.size;
+   for(const i of cells){if(game.seals.has(i))value+=3;const t=board[i].type;if(game.level.goals.some(g=>g.kind==='goods'&&g.type===t&&game.collected[t]<g.need))value+=2;}
+   if(game.board[a].special||game.board[b].special)value+=5;if(value>score){score=value;best=[a,b];}
+ }return best;
+}
+function showHint(manual=false){
+ if(busy||view!=='play'||dialog.open||game.finished)return;
+ clearHint();const pair=bestHint();if(!pair)return;
+ for(const i of pair)$(`[data-cell="${i}"]`)?.classList.add('hint');
+ if(manual)toast('Эти две соседние посылки можно поменять местами.');
+ hintTimer=setTimeout(()=>{clearHint();scheduleHint();},3400);
+}
+function scheduleHint(){clearTimeout(hintTimer);if(view==='play'&&!game.finished)hintTimer=setTimeout(()=>showHint(),6500);}
+function confetti(){if(reduced())return;const colors=['#ffd68e','#a6e8cf','#d9b7f4','#fff4ce'];for(let i=0;i<45;i++){const p=document.createElement('span');p.className='particle';p.style.cssText=`left:${30+Math.random()*40}vw;top:24vh;background:${colors[i%4]};border-radius:1px;width:7px;height:10px`;particles.append(p);animate(p,[{opacity:1,transform:'translateY(0) rotate(0)'},{opacity:0,transform:`translate(${(Math.random()-.5)*550}px,65vh) rotate(${Math.random()*600}deg)`}],{duration:1700+Math.random()*1000,delay:Math.random()*180,easing:'cubic-bezier(.1,.5,.5,1)'});}}
+function win(){
+ clearHint();record.complete(game);sound.play('win');confetti();const level=game.level;
+ openDialog({title:'Посылка доставлена',kicker:level.free?'Свободный рейс завершён':`Станция ${level.id} из 12`,closable:false,body:`<div class="dialog-stars" aria-label="${game.stars()} звезды">${'★'.repeat(game.stars())}${'☆'.repeat(3-game.stars())}</div><p>${E(level.after)}</p><div class="dialog-stats"><span>${game.score.toLocaleString('ru-RU')} очков</span><span>Осталось ходов: ${game.moves}</span></div>`,buttons:[{text:level.id===12?'Встретить рассвет':level.free?'Следующая доставка':'Следующая станция',action:()=>level.id===12?ending():prepare(level.free?freeLevel(record.state.freeDone+1):LEVELS[level.id])},{text:'К маршруту',secondary:true,action:route}]});
+}
+function lose(){clearHint();sound.play('bad');openDialog({title:'Поезд немного задержится',kicker:'Филя уже ставит чайник',closable:false,body:'<p>Ходы закончились, но почта никуда не торопится без вас. Можно попробовать другую раскладку — без ожидания и потери жизней.</p><p style="font-size:12px;color:#bddacd">Совет Фили: длинные сочетания создают спецпосылки. Полный фонарь помогает закончить оставшиеся заказы.</p>',buttons:[{text:'Попробовать снова',action:()=>{const retry=game.level.free?freeLevel(game.level.free):LEVELS[game.level.id-1];const next=record.begin(retry);if(next)play(next);}},{text:'К маршруту',secondary:true,action:route}]});}
+function ending(){
+ changeView('ending');background(2);
+ screen.innerHTML=`<section class="ending-wrap"><div class="ending"><img src="assets/owl.webp" alt="Филя с доставленным письмом"><div class="eyebrow">Все двенадцать доставок выполнены</div><h1>Почта доставлена.<br>Рассвет — тоже.</h1><p>Ночь закончилась не потому, что так было в расписании.<br>А потому, что кто-то довёз последнее письмо.</p><p style="margin-top:14px">Спасибо за рейс. Впереди — новые адреса.</p><div class="home-actions">${button('Отправиться в свободный рейс','ending-free')}${button('Открытки этой ночи','ending-journal','secondary')}${button('Вернуться на маршрут','ending-route','secondary')}</div></div></section>`;
+ $('#ending-free').onclick=()=>prepare(freeLevel(record.state.freeDone+1));$('#ending-journal').onclick=journal;$('#ending-route').onclick=route;confetti();
+}
+function journal(){
+ const unlocked=[4,8,12].filter(n=>record.state.stars[n]);
+ const body=unlocked.length?`<div class="journal">${unlocked.map(n=>{const a=Math.floor((n-1)/4),act=ACTS[a];return `<article class="postcard"><img src="assets/${act.art}" alt="${E(act.name)}"><div><h3>${E(act.name)}</h3><p>${E(LEVELS[n-1].after)}</p></div></article>`;}).join('')}</div>`:'<p>У каждого рейса должны остаться воспоминания. Первая открытка появится после четвёртой станции.</p><p style="font-size:12px;color:#b9d7cc">Дальше вас ждут туманный виадук и обсерватория рассвета.</p>';
+ openDialog({title:'Открытки этой ночи',kicker:`Собрано ${unlocked.length} из 3`,body,buttons:[{text:'Бережно убрать',secondary:true}]});
+}
+function help(){
+ if(busy){toast('Сначала отправим эти посылки — и откроем памятку.');return;}
+ openDialog({title:'Памятка ночного почтальона',body:`<div class="help-list"><div class="help-item"><b>Три одинаковых.</b> Нажмите на предмет и на соседний — или проведите пальцем. Собирайте указанные в заказе посылки.</div><div class="help-item"><b>Длинные сочетания.</b> Четыре в ряд создают линейную спецпосылку. Пять — посылку-радугу. Пересечения — большую взрывную посылку. Меняйте спецпосылку с соседней, чтобы открыть её.</div><div class="help-item"><b>Почтовые пломбы.</b> Собирайте сочетания над клетками с пунктирной рамкой и маленькой печатью.</div><div class="help-item"><b>Ночной фонарь.</b> Заряжается сочетаниями. Нажмите «Зажечь фонарь», затем на клетку: очистятся её строка и столбец. Ход не тратится.</div><div class="help-item"><b>Всегда можно ещё раз.</b> Подсказки бесплатны, перемешивание — одно на станцию. Повторные попытки без ожидания. Клавиатура: стрелки, Enter, Escape.</div></div>`,buttons:[{text:'Всё понятно',action:()=>{if(view==='play')scheduleHint();}}]});
+}
+$('#home').onclick=()=>{if(game&&view==='play'&&!game.won())save(game);home();};
+$('#sound').onclick=()=>{sound.toggleSound();settings();};$('#music').onclick=()=>{sound.toggleMusic();settings();};$('#help').onclick=help;
+dialog.addEventListener('close',()=>{if(view==='play'&&!game?.finished)scheduleHint();});
+window.addEventListener('pagehide',()=>{if(game&&view==='play'&&!game.won())save(game);sound.stop();});
+
+settings();
+const files=['night.webp','mist.webp','dawn.webp','owl.webp',...GOODS.map(g=>g.file)];
+const loaded=await Promise.all(files.map(file=>new Promise(resolve=>{const im=new Image();im.onload=()=>resolve(true);im.onerror=()=>resolve(false);im.src='assets/'+file;})));
+API.ready=true;home();if(loaded.some(ok=>!ok))toast('Не все иллюстрации загрузились. Попробуйте обновить страницу.');
