@@ -78,7 +78,7 @@ let diagnostic;
  for(const [name,width,height] of [['laptop',1366,768],['mobile-portrait',390,844],['mobile-landscape',844,390],['mobile-small-landscape',667,375]]){
    await page.setViewportSize({width,height});await page.waitForTimeout(100);
    const layout=await page.evaluate(()=>({width:innerWidth,body:document.documentElement.scrollWidth,board:document.querySelector('#board').getBoundingClientRect().toJSON()}));
-   assert(layout.body<=width+1,name+' has no sideways overflow');assert(layout.board.x>=0&&layout.board.right<=width+1&&layout.board.width>=245,name+' board remains usable');
+   assert(layout.body<=width+1,name+' has no sideways overflow');assert(layout.board.x>=0&&layout.board.right<=width+1&&layout.board.width>=245,name+' board remains usable');if(height<=500)assert(layout.board.bottom<=height+1,name+' entire board fits vertically');
    await shot('10-'+name);
  }
  await page.setViewportSize({width:390,height:844});await page.locator('#home').click();await shot('11-home-portrait');

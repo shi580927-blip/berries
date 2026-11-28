@@ -14,7 +14,7 @@ window.MoonMail=API;
 
 function toast(text){clearTimeout(toastTimer);const el=$('#toast');el.textContent=text;el.classList.add('show');toastTimer=setTimeout(()=>el.classList.remove('show'),3100);}
 function background(act=0){back.style.backgroundImage=`linear-gradient(90deg,#061d2c00,#061d2c44),url('assets/${ACTS[act%3].art}')`;}
-function changeView(next){revision++;view=next;busy=false;selected=null;targeting=false;clearTimeout(hintTimer);particles.replaceChildren();document.body.classList.toggle('play-shell',next==='play');if(dialog.open)dialog.close();screen.replaceChildren();window.scrollTo({top:0,behavior:'instant'});}
+function changeView(next){revision++;view=next;busy=false;selected=null;targeting=false;clearTimeout(hintTimer);clearTimeout(toastTimer);$('#toast').classList.remove('show');particles.replaceChildren();document.body.classList.toggle('play-shell',next==='play');if(dialog.open)dialog.close();screen.replaceChildren();window.scrollTo({top:0,behavior:'instant'});}
 function settings(){
  $('#sound').textContent='Звук: '+(record.state.sound?'вкл':'выкл');$('#sound').setAttribute('aria-pressed',String(record.state.sound));
  $('#music').textContent='Музыка: '+(record.state.music?'вкл':'выкл');$('#music').setAttribute('aria-pressed',String(record.state.music));
