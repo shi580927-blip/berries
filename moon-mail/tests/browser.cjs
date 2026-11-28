@@ -57,6 +57,7 @@ let diagnostic;
  assert((await page.getByRole('dialog').innerText()).includes('Поезд немного задержится'));await shot('05-retry');
  await page.getByRole('button',{name:'Попробовать снова',exact:true}).click();await settled();assert.equal(await page.evaluate(()=>window.MoonMail.game.moves),LEVELS[0].moves);
  // Unlock the final station in the test profile; rules and inputs remain the real game.
+ await page.locator('#home').click();
  await page.evaluate(()=>{const k='mintyberries_moon_mail_v1',s=JSON.parse(localStorage.getItem(k));s.active=null;s.stars=Object.fromEntries(Array.from({length:11},(_,i)=>[i+1,2]));localStorage.setItem(k,JSON.stringify(s));});
  await page.reload();await ready();await page.getByRole('button',{name:'Начать ночной рейс',exact:true}).click();await page.getByRole('button',{name:'На станцию',exact:true}).click();await settled();
  assert.equal(await page.evaluate(()=>window.MoonMail.game.level.id),12);await shot('06-last-station');
