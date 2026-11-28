@@ -29,6 +29,7 @@ let diagnosticPage;
  await launch(2);
  assert.equal(await page.evaluate(()=>window.__berriesGame.scene.keys.Play.board.flat().filter(b=>b?.wild).length),1);
  assert.equal(await page.evaluate(()=>window.__berriesGame.scene.keys.Play.cfg.madnessStage),0);
+ assert(await page.evaluate(()=>window.__berriesGame.scene.keys.Play.wildRings.commandBuffer.length>10),'wild marker must render, not just exist in data');
  await shot('wild-level-2');
  const step=()=>page.evaluate(async()=>{
    const s=window.__berriesGame.scene.keys.Play;

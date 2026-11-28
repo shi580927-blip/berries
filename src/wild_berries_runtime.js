@@ -13,7 +13,9 @@
    im.on('pointerdown',()=>{s.fx?.click?.();cb()});return {im,tx};
  }
  function notice(s,text){
-   const t=label(s,W/2,900,text,29).setDepth(95).setBackgroundColor('#18392eea').setPadding(20,12);
+   const play=s.sys.settings.key==='Play';
+   const t=label(s,play?1650:W/2,play?850:900,text,play?22:29).setDepth(95).setBackgroundColor('#18392eea').setPadding(20,12);
+   if(play)t.setWordWrapWidth(380);
    s.time.delayedCall(3000,()=>t.destroy());
  }
  function install(){
@@ -98,7 +100,7 @@
      this.freezeButton=button(this,1650,970,'',()=>this.openWildFreeze(),430,100);
      this.freezeButton.tx.setFontSize(23);
      this.freezeButton.im.setName('wild-freeze');
-     this.wildRings=this.add.graphics().setDepth(9);
+     this.wildRings=this.add.graphics().setDepth(9).setName('wild-rings');
      const draw=()=>{
        const g=this.wildRings;if(!g?.active)return;g.clear();
        const frozen=this.wildFrozen===true;
@@ -113,7 +115,7 @@
      const drawCached=draw;
      this.events.on('update',drawCached);
      this.events.once('shutdown',()=>{this.events.off('update',drawCached);this._wildModal=null;});
-     this.updateWildHud();
+     this.updateWildHud();draw();
      if(this.no===2)notice(this,'Дикая ягодка в сиреневом ободке помогает каждые 3 хода!');
      if(this.no===4&&!C.read().wildTutorialUsed)notice(this,'Попробуйте бесплатную заморозку — кнопка со снежинкой справа.');
    };
@@ -195,9 +197,9 @@
        else if(!unlocked)label(this,x+55,y+50,'🔒',22).setDepth(14);
        if(unlocked)node.setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openLevel(n));
      }
-     const pockets=[[1320,300],[570,520],[1270,785]],stops=C.CHESTS[mode].filter(n=>n>page*5&&n<=page*5+5);
+     const stops=C.CHESTS[mode].filter(n=>n>page*5&&n<=page*5+5);
      stops.forEach((n,i)=>{
-       const claimed=save.trailChests.includes(mode+':'+n),ready=done.has(n)&&!claimed,[x,y]=pockets[i];
+       const claimed=save.trailChests.includes(mode+':'+n),ready=done.has(n)&&!claimed,[x,y]=n%5===0?[765,270]:[1460,780];
        const chest=fit(this.add.image(x,y,claimed?'daily_chest_base':'daily_chest_closed'),125,125).setDepth(15).setName('trail-chest-'+n).setAlpha(claimed?.65:1);
        if(mode==='wild')this.add.ellipse(x,y+45,125,42,0xc38cff,.25).setDepth(14);
        label(this,x,y+78,claimed?'Получено':'После '+n+' уровня',20).setDepth(16);
