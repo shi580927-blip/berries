@@ -1,7 +1,7 @@
 name: Moon Mail complete adventure QA
 on:
   push:
-    branches: [ feature/moon-mail ]
+    branches: [ 'feature/moon-mail*' ]
   workflow_dispatch:
 permissions:
   contents: read

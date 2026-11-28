@@ -54,6 +54,15 @@ let diagnostic;
    }throw Error('UI solver exceeded turn limit');
  };
  await solveUI();assert((await page.getByRole('dialog').innerText()).includes('Посылка доставлена'));await page.keyboard.press('Escape');assert(await page.getByRole('dialog').isVisible(),'delivery navigation survives Escape');await shot('03-first-delivery');
+ // Follow the real story buttons into stations two and three (no profile shortcuts).
+ for(const station of [2,3]){
+   await page.getByRole('button',{name:'Следующая станция',exact:true}).click();
+   assert((await page.getByRole('dialog').innerText()).includes(LEVELS[station-1].name));
+   await page.getByRole('button',{name:'На станцию',exact:true}).click();await settled();
+   assert.equal(await page.evaluate(()=>window.MoonMail.game.level.id),station);
+   assert.equal(await page.locator('[data-cell]').count(),49);assert.equal(await page.locator('.tile.urgent').count(),1);if(station===3)assert(await page.locator('.conductor img').evaluate(im=>im.complete&&im.naturalWidth>0));await shot('station-'+station+'-loaded');
+   for(let retry=0;retry<5;retry++){await solveUI();if((await page.getByRole('dialog').innerText()).includes('Посылка доставлена'))break;assert(retry<4);await page.getByRole('button',{name:'Попробовать снова',exact:true}).click();await settled();}
+ }
  await page.getByRole('button',{name:'К маршруту',exact:true}).click();
  assert.equal(await page.locator('.stop').count(),12);assert.equal(await page.locator('[data-level="12"]').isEnabled(),false);await shot('04-route');
  // A saved last-move situation verifies the actual failure and retry interface.
@@ -83,7 +92,13 @@ let diagnostic;
  }
  await page.setViewportSize({width:390,height:844});await page.locator('#home').click();await shot('11-home-portrait');
  await page.locator('#help').click();assert((await page.getByRole('dialog').innerText()).includes('Памятка ночного почтальона'));await page.getByRole('button',{name:'Всё понятно',exact:true}).click();
+ // A hung illustration must not keep the whole game behind a loading screen.
+ const stalled=await browser.newContext(),stalledPage=await stalled.newPage();
+ await stalledPage.route('**/assets/snail.webp',()=>{});
+ await stalledPage.goto(process.env.MOON_TEST_URL||'http://127.0.0.1:8877/',{waitUntil:'domcontentloaded'});
+ await stalledPage.waitForFunction(()=>window.MoonMail?.ready,null,{timeout:12000});
+ assert(await stalledPage.getByRole('button',{name:'Начать ночной рейс',exact:true}).isVisible());await stalled.close();
  assert.deepEqual(errors,[]);assert.deepEqual(missing,[]);
- console.log('PASS Moon Mail browser: menu, actual swaps, keyboard, hint, shuffle, resume, win, loss/retry, route, final delivery, ending, postcards, endless, 5 viewports, all illustrations, no errors');
+ console.log('PASS Moon Mail browser: real stations 1-2-3, snail illustration, bounded image loading, menu, actual swaps, keyboard, hint, shuffle, resume, win, loss/retry, route, final delivery, ending, postcards, endless, 5 viewports, all illustrations, no errors');
  await browser.close();
 })().catch(async error=>{console.error(error);if(diagnostic)await diagnostic.screenshot({path:(process.env.MOON_SCREENSHOTS||'moon-screenshots')+'/failure.png',fullPage:true}).catch(()=>{});process.exit(1);});

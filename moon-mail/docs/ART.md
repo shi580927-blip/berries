@@ -23,3 +23,10 @@
 - `letter.webp`: small ivory envelope, triangular flap, large purple wax seal with embossed crescent moon, slight diagonal, no writing.
 
 Стилизация интерфейса задана кодом: индиго и хвойный синий, сливочная почтовая бумага, мята, латунь и мягкое янтарное свечение. Системные шрифты Georgia и Trebuchet MS с локальными запасными вариантами. Внешние шрифты не загружаются.
+
+## Дополнение v2 — Семён
+
+`assets/snail.webp` — прозрачный PNG экспортирован в WebP, размер до 520 × 520. Сгенерирован встроенным генератором изображений; оригинал сохранён отдельно.
+
+Промпт:
+Use case: illustration-story. Asset type: a single transparent-background character sprite for the cozy match-three game Moon Mail, alongside a plump tawny owl conductor in a teal postal uniform. Primary request: Semyon, a friendly little snail mail carrier, facing right in a three-quarter view, with a warm caramel spiral shell, amber-brown soft body, kind expressive eyes on short feelers, small teal postal cap with a tiny brass crescent, a worn teal saddlebag holding cream envelopes with purple wax seals. A tiny warm lantern on the shell. Painterly premium casual game illustration, polished dimensional forms and crisp readable silhouette, warm golden light from upper left, charming and gently funny, detailed shell and leather textures. Full character visible centered with comfortable margin, occupies 80% of square canvas. Genuine transparent background and clean alpha edges. No scenery, no floor, no text, no lettering, no watermark, no additional characters.

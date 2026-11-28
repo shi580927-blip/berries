@@ -59,7 +59,7 @@ export class Game{
    this.moves=level.moves;this.score=0;this.energy=0;this.light=0;this.sealsCleared=0;
    this.collected=Array(6).fill(0);this.usedShuffle=false;this.turn=0;this.maxChain=0;
    this.board=[];this.seals=new Set(level.seals||[]);this.finished=false;
-   this.deal();
+   this.deal();this.express=null;this.expressDelivered=0;this.expressWait=0;this.spawnExpress();
  }
  tile(type=this.rng.int(this.level.colors||6)){return {uid:++this.uid,type,special:null};}
  deal(){
@@ -71,8 +71,30 @@ export class Game{
    }
    if(!legalMoves(this.board).length)this.shuffleBoard();
  }
- snapshot(extra={}){return {board:copyBoard(this.board),seals:[...this.seals],moves:this.moves,score:this.score,energy:this.energy,collected:this.collected.slice(),light:this.light,sealsCleared:this.sealsCleared,...extra};}
- goals(){return this.level.goals.map(g=>({...g,done:g.kind==='seal'?this.sealsCleared:g.kind==='light'?this.light:this.collected[g.type]}));}
+ spawnExpress(){
+   if(this.level.id===1&&!this.level.free){this.express=null;return;}
+   const candidates=[];
+   for(const [a,b] of legalMoves(this.board)){
+     const next=this.board.slice();[next[a],next[b]]=[next[b],next[a]];
+     for(const g of runs(next))for(const i of g.cells)if(next[i]&&!next[i].special)candidates.push(next[i].uid);
+   }
+   const pool=[...new Set(candidates.length?candidates:this.board.filter(Boolean).map(t=>t.uid))];
+   this.express={uid:pool[this.rng.int(pool.length)],left:3};
+ }
+ advanceExpress(phases,tick=true){
+   if(this.level.id===1&&!this.level.free)return;
+   let event=null,bonus=0;
+   if(this.expressCaught){
+     this.expressDelivered++;bonus=Math.min(2,this.level.moves-this.moves);this.moves+=bonus;this.score+=120;
+     if(tick)this.energy=Math.min(CHARGE,this.energy+3);
+     event='delivered';this.expressCaught=false;this.express=null;this.expressWait=2;
+   }else if(!this.express){if(tick&&this.expressWait>0)this.expressWait--;if(!this.expressWait)this.spawnExpress();}
+   else if(!this.board.some(t=>t?.uid===this.express.uid)){this.spawnExpress();}
+   else if(tick&&--this.express.left<=0){event='departed';this.spawnExpress();}
+   this.finished=this.won()||this.lost();phases.push(this.snapshot({kind:'express',event,bonus}));
+ }
+ snapshot(extra={}){return {express:this.express?{...this.express}:null,expressDelivered:this.expressDelivered||0,expressWait:this.expressWait||0,board:copyBoard(this.board),seals:[...this.seals],moves:this.moves,score:this.score,energy:this.energy,collected:this.collected.slice(),light:this.light,sealsCleared:this.sealsCleared,...extra};}
+ goals(){return this.level.goals.map(g=>({...g,done:g.kind==='express'?(this.expressDelivered||0):g.kind==='seal'?this.sealsCleared:g.kind==='light'?this.light:this.collected[g.type]}));}
  won(){return this.goals().every(g=>g.done>=g.need);}
  lost(){return this.moves<=0&&!this.won();}
  stars(){return this.moves>=Math.ceil(this.level.moves*.35)?3:this.moves>=Math.ceil(this.level.moves*.12)?2:1;}
@@ -117,6 +139,7 @@ export class Game{
      const removed=[];
      for(const i of clear){
        const tile=this.board[i];if(!tile)continue;
+       if(tile.uid===this.express?.uid)this.expressCaught=true;
        removed.push({at:i,type:tile.type,special:tile.special});this.collected[tile.type]++;
        if(this.seals.delete(i))this.sealsCleared++;
        this.board[i]=null;
@@ -150,30 +173,30 @@ export class Game{
      [this.board[a],this.board[b]]=[A,B];return {ok:false,phases:[]};
    }
    this.moves--;this.turn++;
-   const phases=[this.snapshot({kind:'swap',a,b}),...this.resolve(initial,b)];
+   const phases=[this.snapshot({kind:'swap',a,b}),...this.resolve(initial,b)];this.advanceExpress(phases);
    return {ok:true,phases,won:this.won(),lost:this.lost()};
  }
  lantern(at){
    if(this.finished||this.energy<CHARGE||!Number.isInteger(at)||at<0||at>=49)return {ok:false,phases:[]};
    this.energy=0;this.light++;const [r,c]=xy(at),set=new Set();
    for(let i=0;i<7;i++){set.add(r*7+i);set.add(i*7+c);}
-   const phases=this.resolve(set,at,false);
+   const phases=this.resolve(set,at,false);this.advanceExpress(phases,false);
    return {ok:true,phases,won:this.won(),lost:this.lost()};
  }
  shuffle(){
    if(this.finished||this.usedShuffle)return {ok:false,phases:[]};
    if(!this.shuffleBoard())return {ok:false,phases:[]};
-   this.usedShuffle=true;return {ok:true,phases:[this.snapshot({kind:'shuffle'})]};
+   if(this.express&&!this.board.some(t=>t.uid===this.express.uid))this.spawnExpress();this.usedShuffle=true;return {ok:true,phases:[this.snapshot({kind:'shuffle'})]};
  }
- export(){return {version:1,level:this.level,rng:this.rng.state,uid:this.uid,moves:this.moves,score:this.score,energy:this.energy,light:this.light,sealsCleared:this.sealsCleared,collected:this.collected.slice(),usedShuffle:this.usedShuffle,turn:this.turn,maxChain:this.maxChain,board:copyBoard(this.board),seals:[...this.seals],finished:this.finished};}
+ export(){return {version:1,express:this.express?{...this.express}:null,expressDelivered:this.expressDelivered||0,expressWait:this.expressWait||0,level:this.level,rng:this.rng.state,uid:this.uid,moves:this.moves,score:this.score,energy:this.energy,light:this.light,sealsCleared:this.sealsCleared,collected:this.collected.slice(),usedShuffle:this.usedShuffle,turn:this.turn,maxChain:this.maxChain,board:copyBoard(this.board),seals:[...this.seals],finished:this.finished};}
  static restore(data){
    if(!data||data.version!==1||!Array.isArray(data.board)||data.board.length!==49||!Array.isArray(data.collected)||data.collected.length!==6||!data.level?.goals?.length)throw Error('Invalid save');
    if(!Number.isInteger(data.level.moves)||data.level.moves<1||data.level.moves>120||!Number.isInteger(data.level.act)||data.level.act<0||data.level.act>2||!Number.isInteger(data.level.colors)||data.level.colors<3||data.level.colors>6)throw Error('Invalid level');
-   if(data.level.goals.length>4||data.level.goals.some(g=>!['goods','seal','light'].includes(g.kind)||!Number.isInteger(g.need)||g.need<1||g.need>999||(g.kind==='goods'&&(!Number.isInteger(g.type)||g.type<0||g.type>5))))throw Error('Invalid goals');
+   if(data.level.goals.length>4||data.level.goals.some(g=>!['goods','seal','light','express'].includes(g.kind)||!Number.isInteger(g.need)||g.need<1||g.need>999||(g.kind==='goods'&&(!Number.isInteger(g.type)||g.type<0||g.type>5))))throw Error('Invalid goals');
    if(['score','energy','light','sealsCleared','turn','maxChain','uid','rng'].some(k=>!Number.isSafeInteger(data[k])||data[k]<0))throw Error('Invalid counters');
    if(!data.board.every(t=>t&&Number.isInteger(t.type)&&t.type>=0&&t.type<6&&Number.isSafeInteger(t.uid)&&[null,'row','column','bomb','rainbow'].includes(t.special)))throw Error('Invalid tiles');
    if(new Set(data.board.map(t=>t.uid)).size!==49||!Number.isInteger(data.moves)||data.moves<0||data.moves>data.level.moves||!Number.isInteger(data.energy)||data.energy<0||data.energy>CHARGE)throw Error('Invalid state');
    if(!Array.isArray(data.seals)||data.seals.some(i=>!Number.isInteger(i)||i<0||i>=49)||data.collected.some(n=>!Number.isInteger(n)||n<0))throw Error('Invalid counters');
-   const game=Object.create(Game.prototype);Object.assign(game,JSON.parse(JSON.stringify(data)));game.rng=new Random(data.rng);game.seals=new Set(data.seals);game.board=copyBoard(data.board);game.finished=game.won()||game.lost();return game;
+   const game=Object.create(Game.prototype);Object.assign(game,JSON.parse(JSON.stringify(data)));game.rng=new Random(data.rng);game.seals=new Set(data.seals);game.board=copyBoard(data.board);game.expressDelivered=Number.isSafeInteger(data.expressDelivered)&&data.expressDelivered>=0?data.expressDelivered:0;game.expressCaught=false;game.expressWait=Number.isInteger(data.expressWait)&&data.expressWait>=0&&data.expressWait<=2?data.expressWait:0;if((!game.express&&!game.expressWait)||(game.express&&(!game.express||!Number.isInteger(game.express.left)||game.express.left<1||game.express.left>3||!game.board.some(t=>t.uid===game.express.uid))))game.spawnExpress();game.finished=game.won()||game.lost();return game;
  }
 }

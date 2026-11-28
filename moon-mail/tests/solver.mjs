@@ -2,7 +2,7 @@ import {Game,CHARGE,legalMoves,runs} from '../src/core.mjs';
 export function bestAction(game){
  const value=cells=>{
    let score=0;
-   for(const i of cells){const t=game.board[i];if(!t)continue;score+=.2;
+   for(const i of cells){const t=game.board[i];if(!t)continue;score+=.2;if(t.uid===game.express?.uid)score+=12;
      if(game.seals.has(i)&&game.level.goals.some(g=>g.kind==='seal'&&game.sealsCleared<g.need))score+=4;
      if(game.level.goals.some(g=>g.kind==='goods'&&g.type===t.type&&game.collected[t.type]<g.need))score+=3;
    }return score;
