@@ -44,4 +44,13 @@ for(let trial=0;trial<180;trial++){
  assert(G.tileMatches(copy).size>=3,'every selected jump creates a match');
 }
 assert(selected>0,'exercise actual beneficial plans');
+// Public previews share the GitHub Pages origin: copy, never rewrite the live save.
+const vm=require('node:vm'),fs=require('node:fs');
+const isolated={[KEY]:JSON.stringify(old)},original=isolated[KEY];
+const previewWindow={BERRIES_PREVIEW:true,localStorage:{getItem:k=>isolated[k]??null,setItem:(k,v)=>isolated[k]=v}};
+vm.runInNewContext(fs.readFileSync(require.resolve('../src/campaign.js'),'utf8'),{window:previewWindow,Date,console});
+const preview=previewWindow.BerriesCampaign;
+assert.equal(preview.KEY,KEY+'_wild_preview');assert.equal(preview.read().coins,old.coins);
+assert(preview.setMode('wild'));const attempt=preview.begin(1);assert(preview.win(attempt));
+assert.equal(isolated[KEY],original,'playing preview leaves production save byte-for-byte intact');
 console.log('PASS wild modes: migration, isolated progress, shared economy, chest dedup, paid/free freeze, six turns, restart, safe non-mutating plans');

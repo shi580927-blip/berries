@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const KEY='berries_campaign_v1',LEGACY='berries_vs_04',MAX_LIVES=5,REGEN_MS=30*60*1000,DAY_MS=24*60*60*1000;
+const BASE_KEY='berries_campaign_v1',KEY=(typeof window!=='undefined'&&window.BERRIES_PREVIEW)?BASE_KEY+'_wild_preview':BASE_KEY,LEGACY='berries_vs_04',MAX_LIVES=5,REGEN_MS=30*60*1000,DAY_MS=24*60*60*1000;
 
 const LEVELS_PER_LOCATION=20;
 const locationForLevel=level=>{
@@ -89,7 +89,11 @@ s.lives=Math.min(MAX_LIVES,s.lives+gain);s.nextLifeAt=s.lives===MAX_LIVES?null:s
 }return s;
 }
 function read(){
-let s;try{s=JSON.parse(storage.getItem(KEY)||'null')}catch{}
+let raw=storage.getItem(KEY);
+if(!raw&&KEY!==BASE_KEY){
+ try{const source=JSON.parse(storage.getItem(BASE_KEY)||'null');if(source?.version===1){source.active=null;raw=JSON.stringify(source);storage.setItem(KEY,raw);}}catch{}
+}
+let s;try{s=JSON.parse(raw||'null')}catch{}
 if(!s||s.version!==1){
 let old;try{old=JSON.parse(storage.getItem(LEGACY)||'{}')}catch{}
 s={version:1,lifePolicy:2,done:[],mode:'calm',modeProgress:{calm:[],wild:[]},trailChests:[],wildTutorialUsed:false,coins:number(old?.coins),inventory:{hammer:2,shuffle:2,fan:2},lives:5,nextLifeAt:null,active:null,serial:0,lastWin:null,purchaseTokens:[],daily:{lastClaimDay:null,lastReward:null}};return write(s);
