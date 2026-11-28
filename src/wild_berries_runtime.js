@@ -2,6 +2,7 @@
 (() => {
  'use strict';
  const C=window.BerriesCampaign,G=window.BerriesGameplay3,Wild=window.BerriesWildCore;
+ const MOBILE=!!(window.matchMedia?.('(pointer: coarse)').matches||navigator.maxTouchPoints>0);
  const W=1920,H=1080,FONT='Trebuchet MS, Arial, sans-serif';
  const names={calm:'Спокойный сбор',wild:'Дикие ягоды'};
  const fit=(im,w,h)=>im.setScale(Math.min(w/im.width,h/im.height));
@@ -93,8 +94,9 @@
      this.children.list.filter(o=>o.texture?.key==='royal_family_soon').forEach(o=>o.setVisible(false));
      if(this.berryMode!=='wild'||this.no<2)return;
      this.syncWildBerries();
-     this.wildStatus=label(this,960,952,'',25).setName('wild-countdown');
-     this.freezeButton=button(this,1600,970,'',()=>this.openWildFreeze(),530,100);
+     this.wildStatus=label(this,960,MOBILE?1044:952,'',25).setName('wild-countdown');
+     this.freezeButton=button(this,1650,970,'',()=>this.openWildFreeze(),430,100);
+     this.freezeButton.tx.setFontSize(23);
      this.freezeButton.im.setName('wild-freeze');
      this.wildRings=this.add.graphics().setDepth(9);
      const draw=()=>{

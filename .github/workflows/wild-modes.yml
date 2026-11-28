@@ -41,8 +41,8 @@ jobs:
           test -n "$BERRIES_CHROMIUM_PATH"
           export BERRIES_CHROMIUM_PATH
           python3 -m http.server 8765 --directory release >/tmp/berries-wild.log 2>&1 &
-          node tests/wild-browser.cjs
-          node tests/gameplay3-browser.cjs
+          timeout 150s node tests/wild-browser.cjs
+          timeout 100s node tests/gameplay3-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
