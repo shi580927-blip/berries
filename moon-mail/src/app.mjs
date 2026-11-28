@@ -7,7 +7,7 @@ const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>({'&':
 const screen=$('#screen'),dialog=$('#dialog'),back=$('#landscape'),particles=$('#particles');
 let storage;try{storage=window.localStorage;}catch{storage={getItem:()=>null,setItem:()=>{throw Error('storage unavailable')}};}
 const record=new Record(storage),sound=new Sound(record);
-let view='home',game=null,selected=null,focused=0,targeting=false,busy=false,revision=0,hintTimer=null,toastTimer=null,drag=null,skipClick=false;
+let view='home',game=null,selected=null,focused=0,targeting=false,busy=false,revision=0,hintTimer=null,toastTimer=null,drag=null,skipClick=false,keyboardInput=false;
 const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const API={ready:false,record,get game(){return game},get view(){return view},get busy(){return busy},get selected(){return selected}};
 window.MoonMail=API;
@@ -23,6 +23,7 @@ function save(game){record.checkpoint(game);if(!record.available&&!save.warned){
 function button(text,id,cls='primary'){return `<button class="${cls}" id="${id}">${text}</button>`;}
 function openDialog({title,kicker='Лунная почта',body='',buttons=[],closable=true}){
  if(dialog.open)dialog.close();
+ dialog.oncancel=event=>{if(!closable)event.preventDefault();};
  dialog.innerHTML=`<div class="dialog-inner">${closable?'<button class="close-dialog" aria-label="Закрыть">×</button>':''}<div class="eyebrow">${E(kicker)}</div><h2 id="dialog-title">${E(title)}</h2><div class="dialog-copy">${body}</div><div class="dialog-actions">${buttons.map((b,i)=>`<button data-action="${i}" class="${b.secondary?'secondary':'primary'}">${E(b.text)}</button>`).join('')}</div></div>`;
  dialog.querySelector('.close-dialog')?.addEventListener('click',()=>dialog.close());
  for(const el of dialog.querySelectorAll('[data-action]'))el.addEventListener('click',()=>{const cb=buttons[Number(el.dataset.action)].action;dialog.close();sound.unlock();cb?.();});
@@ -69,9 +70,9 @@ function play(next){
  $('#shuffle').onclick=()=>{sound.unlock();if(busy)return;const result=game.shuffle();if(!result.ok){toast('На этой станции перемешивание уже использовано. Подсказка по-прежнему бесплатна.');return;}act(result);};
  $('#play-route').onclick=()=>{save(game);route();};
  $('#board').addEventListener('click',event=>{
-   const tile=event.target.closest('[data-cell]');if(!tile)return;if(skipClick){skipClick=false;return;}tap(Number(tile.dataset.cell));
+   const tile=event.target.closest('[data-cell]');if(!tile)return;if(skipClick){skipClick=false;return;}keyboardInput=event.detail===0;tap(Number(tile.dataset.cell));if(keyboardInput)focusCell();
  });
- $('#board').addEventListener('pointerdown',event=>{const tile=event.target.closest('[data-cell]');if(tile)drag={at:Number(tile.dataset.cell),x:event.clientX,y:event.clientY};});
+ $('#board').addEventListener('pointerdown',event=>{keyboardInput=false;const tile=event.target.closest('[data-cell]');if(tile)drag={at:Number(tile.dataset.cell),x:event.clientX,y:event.clientY};});
  $('#board').addEventListener('pointerup',event=>{
    if(!drag)return;const start=drag;drag=null;const dx=event.clientX-start.x,dy=event.clientY-start.y;
    if(Math.max(Math.abs(dx),Math.abs(dy))<18)return;
@@ -80,10 +81,11 @@ function play(next){
  });
  $('#board').addEventListener('pointercancel',()=>{drag=null;});
  $('#board').addEventListener('keydown',event=>{
+   keyboardInput=true;
    const cell=event.target.closest('[data-cell]');if(cell)focused=Number(cell.dataset.cell);
    const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[event.key];
    if(delta!==undefined){event.preventDefault();const n=focused+delta;if(adjacent(focused,n)){focused=n;focusCell();}}
-   else if(event.key==='Escape'){selected=null;targeting=false;renderBoard(game.snapshot());updateHUD(game.snapshot());}
+   else if(event.key==='Escape'){selected=null;targeting=false;renderBoard(game.snapshot());updateHUD(game.snapshot());focusCell();}
  });
  updateHUD(game.snapshot());renderBoard(game.snapshot());save(game);scheduleHint();
  if(l.id===1&&!record.state.stars[1])toast('Нажмите на посылку, затем на соседнюю. Или проведите пальцем.');
@@ -152,7 +154,7 @@ async function act(result){
      if(phase.creation)toast(phase.creation.special==='rainbow'?'Посылка-радуга! Поменяйте её с нужным цветом.':phase.creation.special==='bomb'?'Большая спецпосылка! Сработает при перестановке.':'Спецпосылка расчистит целую линию.');
      await new Promise(r=>setTimeout(r,reduced()?20:phase.kind==='clear'?155:phase.kind==='swap'?170:185));
    }
- }finally{if(revision===token&&view==='play'){busy=false;updateHUD(game.snapshot());renderBoard(game.snapshot());}}
+ }finally{if(revision===token&&view==='play'){busy=false;updateHUD(game.snapshot());renderBoard(game.snapshot());if(keyboardInput)focusCell();}}
  if(revision!==token||view!=='play')return;
  if(game.won()){win();return;}if(game.lost()){lose();return;}
  const done=game.goals().filter(g=>g.done>=g.need).length;
