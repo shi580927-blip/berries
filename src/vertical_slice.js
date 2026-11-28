@@ -296,6 +296,7 @@ class Sfx{
   win(){[523,659,784,1046].forEach((f,i)=>this.tone(f,.15,.020,'sine',100,i*.075))}
   lose(){[392,330,262].forEach((f,i)=>this.tone(f,.15,.017,'sine',-18,i*.085))}
 }
+window.BerriesSfx=Sfx;
 const MUSIC_TRACKS={
 music_menu:'audio/music/music_menu_morning.mp3',
 music_gameplay_calm:'audio/music/music_gameplay_calm_devonshire_moderato.mp3',

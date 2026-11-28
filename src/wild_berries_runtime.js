@@ -159,6 +159,7 @@
      if(new URLSearchParams(location.search).get('legacyMap')==='1'){legacyCreate.call(this);return;}
      window.__berriesGameplayShouldRun=false;window.BerriesPlatform.gameplayStop();
      C.abandon();const save=C.read(),mode=save.mode||'calm';
+     this.fx=new window.BerriesSfx(this);
      this.music=new window.BerriesMusicBus(this);
      const highest=C.unlocked(save),done=new Set(save.done);
      const requested=Number(data.page),page=Number.isInteger(requested)&&requested>=0&&requested<6?requested:Math.min(5,Math.floor((highest-1)/5));
@@ -168,7 +169,14 @@
      label(this,960,95,names[mode],40);
      label(this,960,200,'Ступень '+(page+1)+' из 6 · Уровни '+(page*5+1)+'–'+(page*5+5),26);
      const coins=label(this,255,75,'Монеты: '+save.coins,28);
-     this.updateHud=()=>coins.setText('Монеты: '+C.read().coins);
+     const lives=label(this,255,135,'',24),clock=label(this,255,180,'',20);
+     const refreshLife=()=>{const state=C.read();lives.setText('Жизни: '+state.lives+' / 5');clock.setText(state.lives<5?'Следующая: '+C.lifeLabel().split(' • ')[1]:'');};
+     this.updateHud=()=>{coins.setText('Монеты: '+C.read().coins);refreshLife();};
+     this.updateHud();this.time.addEvent({delay:1000,loop:true,callback:refreshLife});
+     const music=button(this,1620,190,'',()=>{this.music.muted=!this.music.muted;if(this.music.muted)this.music.stop();else this.music.play('music_menu');music.tx.setText('Музыка: '+(this.music.muted?'выкл':'вкл'));},315,72);
+     music.tx.setFontSize(22).setText('Музыка: '+(this.music.muted?'выкл':'вкл'));
+     const sound=button(this,1620,270,'',()=>{const muted=localStorage.getItem('berries_sfx_muted')==='1';localStorage.setItem('berries_sfx_muted',muted?'0':'1');sound.tx.setText('Звук: '+(muted?'вкл':'выкл'));},315,72);
+     sound.tx.setFontSize(22).setText('Звук: '+(localStorage.getItem('berries_sfx_muted')==='1'?'выкл':'вкл'));
      button(this,260,990,'← Главное меню',()=>this.scene.start('Title'),420);
      button(this,1640,85,mode==='wild'?'→ Спокойный сбор':'→ Дикие ягоды',()=>{C.setMode(mode==='wild'?'calm':'wild');this.scene.restart({page});},470);
      button(this,755,990,'← Участок',()=>this.scene.restart({page:Math.max(0,page-1)}),315);
