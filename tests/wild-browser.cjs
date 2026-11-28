@@ -35,7 +35,12 @@ let diagnosticPage;
    s.goals.forEach(g=>g.need=9999); // Test harness keeps the level open through repeated swaps.
    const pair=s.findHintMove();if(!pair)throw Error('no legal swap');
    const moves=s.moves;
-   await Promise.race([s.swap(...pair),new Promise((_,reject)=>setTimeout(()=>reject(Error('Swap timeout '+JSON.stringify({no:s.no,busy:s.busy,paused:window.BerriesLifecycle.paused,moves:s.moves,turn:window.BerriesCampaign.read().active,scene:s.scene.isActive()}))),18000)))]);
+   await Promise.race([
+     s.swap(...pair),
+     new Promise((_,reject)=>{setTimeout(()=>{
+       reject(new Error('Swap timeout '+JSON.stringify({no:s.no,busy:s.busy,paused:window.BerriesLifecycle.paused,moves:s.moves,turn:window.BerriesCampaign.read().active,scene:s.scene.isActive()})));
+     },18000);})
+   ]);
    return {spent:moves-s.moves,state:window.BerriesCampaign.read().active,ok:s.assertBoard('wild browser'),jumps:s._wildJumpCount};
  });
  console.log('Ready: title, paired maps, first wild berry');
