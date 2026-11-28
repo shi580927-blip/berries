@@ -115,7 +115,10 @@ function ensureCoreAssets(scene){
     I('level_done_new','assets/ui/buttons/level_completed5.png');
     I('level_current_new','assets/ui/buttons/level_current7.png');
     I('level_locked_new','assets/ui/buttons/level_completed7.png');
-    I('map_header_levels','assets/map/map_header_levels.png');
+    I('map_header_levels','assets/ui/buttons/button_wood.png');
+    I('map_calm','assets/map/modes/map_calm.webp');
+    I('map_wild','assets/map/modes/map_wild.webp');
+    I('gamebg_wild','assets/backgrounds/background_game_wild.webp');
     ['idle','point','celebrate','sad'].forEach(x=>I('king_'+x,'assets/characters/king/king_'+x+'.png'));
     I('ice1','assets/blockers/blocker_ice_1.png');
     I('ice2','assets/blockers/blocker_ice_2.png');
@@ -442,9 +445,11 @@ class Title extends Phaser.Scene{
 
     this.music=new MusicBus(this);
     let entering=false;
-    this.makeButton(W/2,805,window.BerriesI18n.t('common.play'),async()=>{
+    const enterMode=async(mode)=>{
       if(entering)return;
       entering=true;
+      Campaign.abandon();
+      Campaign.setMode(mode);
 
       // Immediate visual response: no more "dead" 2-3 seconds after pressing Play.
       const transition=this.showFairytaleTransition();
@@ -461,7 +466,12 @@ class Title extends Phaser.Scene{
       await mapReady;
       await transition.finish();
       this.scene.start('Map');
-    });
+    };
+    const wild=this.makeButton(650,805,'Дикие ягоды',()=>enterMode('wild'));
+    const calm=this.makeButton(1270,805,'Спокойный сбор',()=>enterMode('calm'));
+    for(const entry of [wild,calm]){entry.text.setFontSize(34).setStroke('#6b2e17',6);entry.button.setName(entry===wild?'mode-wild':'mode-calm');}
+    this.add.text(650,895,'Ягодки прыгают и помогают',{fontFamily:FONT,fontSize:'24px',fontStyle:'bold',color:'#fff6d8',stroke:'#362316',strokeThickness:4}).setOrigin(.5);
+    this.add.text(1270,895,'Собирайте в своём ритме',{fontFamily:FONT,fontSize:'24px',fontStyle:'bold',color:'#fff6d8',stroke:'#362316',strokeThickness:4}).setOrigin(.5);
     window.BerriesPlatform.loadingReady();
 
     this.add.rectangle(W/2,974,1110,128,0x3a2417,.68).setStrokeStyle(3,0xe8c77d,.75);

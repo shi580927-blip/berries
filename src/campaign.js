@@ -11,6 +11,10 @@ const locationForLevel=level=>{
   localLevel:(level-1)%LEVELS_PER_LOCATION+1};
 };
 const PRICES={hammer:250,shuffle:300,fan:400};
+// Trial balance: one early-level reward buys six quiet moves. Shared wallet, separate maps.
+const FREEZE_PRICE=80,FREEZE_TURNS=6;
+const MODES=['calm','wild'];
+const CHESTS={calm:[5,10,15,20,25,30],wild:[3,5,8,10,13,15,18,20,23,25,28,30]};
 const DAILY_REWARDS={
  coins_100:{coins:100},
  booster_1:{booster:1},
@@ -77,7 +81,7 @@ const MAX_LEVEL=Math.max(...Object.keys(LEVELS).map(Number));
 function create(storage,now=Date.now,cloud=()=>{}){
 const number=(v,f=0)=>Number.isFinite(Number(v))?Math.max(0,Math.floor(Number(v))):f;
 const dayKey=(value=now())=>{const d=new Date(value),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
-function write(s){s.updatedAt=now();storage.setItem(KEY,JSON.stringify(s));cloud(s);return s}
+function write(s){if(s.modeProgress&&MODES.includes(s.mode))s.modeProgress[s.mode]=s.done.slice();s.updatedAt=now();storage.setItem(KEY,JSON.stringify(s));cloud(s);return s}
 function tick(s){
 if(s.lives<MAX_LIVES&&s.nextLifeAt&&now()>=s.nextLifeAt){
 const gain=1+Math.floor((now()-s.nextLifeAt)/REGEN_MS);
@@ -88,11 +92,20 @@ function read(){
 let s;try{s=JSON.parse(storage.getItem(KEY)||'null')}catch{}
 if(!s||s.version!==1){
 let old;try{old=JSON.parse(storage.getItem(LEGACY)||'{}')}catch{}
-s={version:1,lifePolicy:2,done:[],coins:number(old?.coins),inventory:{hammer:2,shuffle:2,fan:2},lives:5,nextLifeAt:null,active:null,serial:0,lastWin:null,purchaseTokens:[],daily:{lastClaimDay:null,lastReward:null}};return write(s);
+s={version:1,lifePolicy:2,done:[],mode:'calm',modeProgress:{calm:[],wild:[]},trailChests:[],wildTutorialUsed:false,coins:number(old?.coins),inventory:{hammer:2,shuffle:2,fan:2},lives:5,nextLifeAt:null,active:null,serial:0,lastWin:null,purchaseTokens:[],daily:{lastClaimDay:null,lastReward:null}};return write(s);
 }
 // One-time compensation: old saves did not distinguish losses from exits.
 if(s.lifePolicy!==2){s.lives=MAX_LIVES;s.nextLifeAt=null;s.lifePolicy=2;write(s)}
 s.done=[...new Set((s.done||[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=MAX_LEVEL))];
+if(!s.modeProgress){
+ storage.setItem(KEY+'_before_wild_modes',JSON.stringify(s));
+ s.mode='calm';s.modeProgress={calm:s.done.slice(),wild:[]};
+}
+if(!MODES.includes(s.mode))s.mode='calm';
+for(const mode of MODES)s.modeProgress[mode]=[...new Set((Array.isArray(s.modeProgress[mode])?s.modeProgress[mode]:[]).filter(n=>Number.isInteger(n)&&n>=1&&n<=MAX_LEVEL))];
+s.done=s.modeProgress[s.mode].slice();
+s.trailChests=Array.isArray(s.trailChests)?s.trailChests.filter(x=>typeof x==='string'):[];
+s.wildTutorialUsed=s.wildTutorialUsed===true;
 s.coins=number(s.coins);s.inventory??={};
 for(const id of Object.keys(PRICES))s.inventory[id]=number(s.inventory[id]);
 s.purchaseTokens=Array.isArray(s.purchaseTokens)?s.purchaseTokens.filter(x=>typeof x==='string').slice(-100):[];
@@ -117,12 +130,33 @@ function begin(n){
 let s=read();if(!LEVELS[n]||n>unlocked(s))return null;
 if(s.active)s=abandon(s.active.id);
 if(s.lives<=0)return null;
-s.serial=number(s.serial)+1;s.active={id:s.serial,level:n,lost:false};write(s);return s.active.id;
+s.serial=number(s.serial)+1;s.active={id:s.serial,level:n,mode:s.mode,lost:false,wildTurn:0,freezeLeft:0};write(s);return s.active.id;
 }
 function lose(token){const s=read();if(s.active?.id!==token||s.active.lost)return false;debit(s);s.active.lost=true;write(s);return true}
 function resume(token){const s=read();if(s.active?.id!==token||!s.active.lost)return false;s.lives=Math.min(5,s.lives+1);if(s.lives===5)s.nextLifeAt=null;s.active.lost=false;write(s);return true}
 const reward=n=>80+Math.floor((n-1)/5)*20;
-function win(token){const s=read();if(s.active?.id!==token)return false;const n=s.active.level;s.done=[...new Set([...s.done,n])];s.coins+=reward(n);s.lastWin={id:token,reward:reward(n),doubled:false};s.active=null;write(s);return true}
+function win(token){const s=read();if(s.active?.id!==token)return false;const n=s.active.level,mode=s.active.mode||'calm';s.modeProgress[mode]=[...new Set([...s.modeProgress[mode],n])];s.done=s.modeProgress[s.mode].slice();s.coins+=reward(n);s.lastWin={id:token,reward:reward(n),doubled:false,mode};s.active=null;write(s);return true}
+function setMode(mode){if(!MODES.includes(mode))return false;const s=read();if(s.active)return false;s.mode=mode;s.done=s.modeProgress[mode].slice();write(s);return true}
+function claimTrailChest(level){
+ const s=read(),id=s.mode+':'+level;
+ if(!CHESTS[s.mode].includes(level)||!s.done.includes(level)||s.trailChests.includes(id))return {ok:false};
+ const coins=s.mode==='wild'?60:100;s.coins+=coins;s.trailChests.push(id);write(s);return {ok:true,coins};
+}
+function freezeWild(token){
+ const s=read(),a=s.active;
+ if(a?.id!==token||a.mode!=='wild'||a.level<2||a.lost||a.freezeLeft>0)return {ok:false,reason:'unavailable'};
+ const free=a.level===4&&!s.wildTutorialUsed;
+ if(!free&&s.coins<FREEZE_PRICE)return {ok:false,reason:'coins'};
+ if(free)s.wildTutorialUsed=true;else s.coins-=FREEZE_PRICE;
+ a.freezeLeft=FREEZE_TURNS;a.wildTurn=0;write(s);return {ok:true,free,left:a.freezeLeft};
+}
+function advanceWildTurn(token){
+ const s=read(),a=s.active;
+ if(a?.id!==token||a.mode!=='wild'||a.level<2||a.lost)return {jump:false};
+ if(a.freezeLeft>0){a.freezeLeft--;a.wildTurn=0;write(s);return {jump:false,frozen:true,left:a.freezeLeft};}
+ a.wildTurn=(number(a.wildTurn)+1)%3;write(s);return {jump:a.wildTurn===0,left:3-a.wildTurn};
+}
+function acknowledgeWildIntro(){const s=read();s.wildIntroSeen=true;write(s);return true}
 function doubleReward(token){const s=read();if(s.lastWin?.id!==token||s.lastWin.doubled)return false;s.coins+=s.lastWin.reward;s.lastWin.doubled=true;write(s);return true}
 function consume(id){const s=read();if(!PRICES[id]||s.inventory[id]<=0)return false;s.inventory[id]--;write(s);return true}
 function buy(id){const s=read(),price=PRICES[id];if(!price||s.coins<price)return false;s.coins-=price;s.inventory[id]++;write(s);return true}
@@ -150,9 +184,9 @@ if(product.boosters)for(const [id,count] of Object.entries(product.boosters))s.i
 s.purchaseTokens=[...s.purchaseTokens,purchaseToken].slice(-100);write(s);return {ok:true,duplicate:false,state:s};
 }
 function lifeLabel(){const s=read();if(s.lives===5)return '5 / 5';const sec=Math.max(0,Math.ceil((s.nextLifeAt-now())/1000));return s.lives+' / 5  • '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
-return {read,restore,unlocked,begin,abandon,lose,resume,win,doubleReward,consume,buy,addLife,dailyRewardAvailable,claimDailyReward,grantPurchase,lifeLabel};
+return {read,restore,unlocked,begin,abandon,lose,resume,win,doubleReward,consume,buy,addLife,dailyRewardAvailable,claimDailyReward,grantPurchase,lifeLabel,setMode,claimTrailChest,freezeWild,advanceWildTurn,acknowledgeWildIntro};
 }
-const api={KEY,LEVELS,LEVELS_PER_LOCATION,MAX_LEVEL,locationForLevel,PRICES,ROYAL_PRODUCTS,DAILY_REWARDS,create,REGEN_MS,DAY_MS};
+const api={KEY,LEVELS,LEVELS_PER_LOCATION,MAX_LEVEL,locationForLevel,PRICES,ROYAL_PRODUCTS,DAILY_REWARDS,create,REGEN_MS,DAY_MS,MODES,CHESTS,FREEZE_PRICE,FREEZE_TURNS};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.BerriesCampaign={...api,...create(root.localStorage,Date.now,s=>root.BerriesPlatform?.saveProgress?.(s,false))};
 })(typeof window!=='undefined'?window:this);

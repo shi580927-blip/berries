@@ -32,12 +32,17 @@ RUNTIME_FILES = [
     "src/runtime_stable_v10.js",
     "src/gameplay_cycle_3_core.js",
     "src/royal_trail.js",
+    "src/wild_berries_core.js",
+    "src/wild_berries_runtime.js",
     "src/gameplay_cycle_3_runtime.js",
     "src/platform/platform.js",
     "src/platform/local.js",
 ]
 
 ASSET_FILES = [
+    "assets/map/modes/map_calm.webp",
+    "assets/map/modes/map_wild.webp",
+    "assets/backgrounds/background_game_wild.webp",
     "assets/backgrounds/background_game_forest.jpg",
     "assets/backgrounds/background_title_forest.jpg",
     "assets/map/map_forest_background.jpg",
