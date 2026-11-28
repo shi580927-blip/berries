@@ -54,6 +54,15 @@ let diagnostic;
    }throw Error('UI solver exceeded turn limit');
  };
  await solveUI();assert((await page.getByRole('dialog').innerText()).includes('Посылка доставлена'));await page.keyboard.press('Escape');assert(await page.getByRole('dialog').isVisible(),'delivery navigation survives Escape');await shot('03-first-delivery');
+ // Follow the real story buttons into stations two and three (no profile shortcuts).
+ for(const station of [2,3]){
+   await page.getByRole('button',{name:'Следующая станция',exact:true}).click();
+   assert((await page.getByRole('dialog').innerText()).includes(LEVELS[station-1].name));
+   await page.getByRole('button',{name:'На станцию',exact:true}).click();await settled();
+   assert.equal(await page.evaluate(()=>window.MoonMail.game.level.id),station);
+   assert.equal(await page.locator('[data-cell]').count(),49);await shot('station-'+station+'-loaded');
+   for(let retry=0;retry<5;retry++){await solveUI();if((await page.getByRole('dialog').innerText()).includes('Посылка доставлена'))break;assert(retry<4);await page.getByRole('button',{name:'Попробовать снова',exact:true}).click();await settled();}
+ }
  await page.getByRole('button',{name:'К маршруту',exact:true}).click();
  assert.equal(await page.locator('.stop').count(),12);assert.equal(await page.locator('[data-level="12"]').isEnabled(),false);await shot('04-route');
  // A saved last-move situation verifies the actual failure and retry interface.
