@@ -54,6 +54,16 @@
      this.freezeButton.tx.setText(frozen?'Заморожены ❄':this.no===4&&!C.read().wildTutorialUsed?'❄ Попробовать бесплатно':'❄ Заморозить · '+C.FREEZE_PRICE+' монет');
      this.freezeButton.im.setAlpha(frozen?.55:1);
    };
+   p.hopWildBerry=function(sprite,target){
+     const start={x:sprite.x,y:sprite.y},end=this.pos(target.r,target.c);
+     return new Promise(resolve=>{
+       const stop=()=>resolve();this.events.once('shutdown',stop);
+       this.tweens.addCounter({from:0,to:1,duration:340,ease:'Sine.inOut',onUpdate:t=>{
+         if(!sprite.active)return;const f=t.getValue();
+         sprite.setPosition(start.x+(end.x-start.x)*f,start.y+(end.y-start.y)*f-Math.sin(Math.PI*f)*42);
+       },onComplete:()=>{this.events.off('shutdown',stop);if(sprite.active)sprite.setPosition(end.x,end.y);resolve();}});
+     });
+   };
    p.updateHud=function(){originalHud.call(this);this.updateWildHud();};
    p.openWildFreeze=function(){
      if(this.busy||this.boosterMode||this.sel||this._wildModal||window.BerriesLifecycle.paused||this.allDone()||this.moves<=0)return;
@@ -128,7 +138,8 @@
              if(!this.scene.isActive())return;
              const {a,b}=selection,A=this.spr[a.r][a.c],B=this.spr[b.r][b.c];
              if(!A||!B)break;
-             await Promise.all([this.move(A,b),this.move(B,a)]);
+             this.fx?.swap?.();
+             await Promise.all([this.hopWildBerry(A,b),this.hopWildBerry(B,a)]);
              if(!this.scene.isActive())return;
              this.swapData(a,b);this._wildJumpCount++;this.spr[a.r][a.c]=B;this.spr[b.r][b.c]=A;
              for(const [sp,q] of [[A,b],[B,a]]){sp.setData({r:q.r,c:q.c});sp.removeAllListeners('pointerdown');sp.on('pointerdown',()=>this.tap(q.r,q.c));}
