@@ -77,7 +77,7 @@ function play(next){
    if(!drag)return;const start=drag;drag=null;const dx=event.clientX-start.x,dy=event.clientY-start.y;
    if(Math.max(Math.abs(dx),Math.abs(dy))<18)return;
    const end=start.at+(Math.abs(dx)>Math.abs(dy)?(dx>0?1:-1):(dy>0?7:-7));
-   if(adjacent(start.at,end)){skipClick=true;selected=null;attempt(start.at,end);}
+   if(adjacent(start.at,end)){skipClick=true;setTimeout(()=>{skipClick=false;},0);selected=null;attempt(start.at,end);}
  });
  $('#board').addEventListener('pointercancel',()=>{drag=null;});
  $('#board').addEventListener('keydown',event=>{
