@@ -1,0 +1,40 @@
+name: Moon Mail complete adventure QA
+on:
+  push:
+    branches: [ feature/moon-mail ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check standalone game and simulate all twelve stations
+        run: |
+          node --check moon-mail/src/core.mjs
+          node --check moon-mail/src/app.mjs
+          node --check moon-mail/src/record.mjs
+          node --check moon-mail/tests/browser.cjs
+          node moon-mail/tests/core.mjs
+          node moon-mail/tests/balance.mjs
+      - name: Prepare browser tests
+        run: npm install --no-save playwright@1.56.1
+      - name: Play real interface through completion
+        env:
+          MOON_SCREENSHOTS: moon-screenshots
+        run: |
+          BERRIES_CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$BERRIES_CHROMIUM_PATH"
+          export BERRIES_CHROMIUM_PATH
+          python3 -m http.server 8877 --directory moon-mail >/tmp/moon-mail.log 2>&1 &
+          timeout 240s node moon-mail/tests/browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moon-mail-playtest
+          path: |
+            moon-screenshots/*.png
+            moon-mail/docs/balance.json
+          retention-days: 14
