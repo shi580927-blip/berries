@@ -1,6 +1,6 @@
-import {Game} from './core.mjs?v=2';
+import {Game} from './core.mjs?v=3';
 export const KEY='mintyberries_moon_mail_v1';
-const defaults=()=>({version:1,stars:{},freeDone:0,attempts:{},active:null,seen:{},sound:true,music:false,lastArrival:null});
+const defaults=()=>({version:1,stars:{},freeDone:0,attempts:{},active:null,seen:{},sound:true,music:false,motion:null,lastArrival:null});
 export class Record{
  constructor(storage){this.storage=storage;this.available=true;this.state=defaults();
    try{const raw=JSON.parse(storage.getItem(KEY)||'null');if(raw?.version===1){
@@ -8,7 +8,7 @@ export class Record{
      this.state.freeDone=Number.isSafeInteger(raw.freeDone)?Math.max(0,raw.freeDone):0;
      this.state.attempts=raw.attempts&&typeof raw.attempts==='object'?raw.attempts:{};
      this.state.seen=raw.seen&&typeof raw.seen==='object'?raw.seen:{};
-     this.state.sound=raw.sound!==false;this.state.music=raw.music===true;
+     this.state.motion=['normal','reduced'].includes(raw.motion)?raw.motion:null;this.state.sound=raw.sound!==false;this.state.music=raw.music===true;
      this.state.lastArrival=raw.lastArrival||null;
      if(raw.active)try{Game.restore(raw.active);this.state.active=raw.active;}catch{}
    }}catch{}

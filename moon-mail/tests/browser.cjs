@@ -35,10 +35,23 @@ let diagnostic;
  await page.mouse.move(boxes[1].x+boxes[1].width/2,boxes[1].y+boxes[1].height/2,{steps:6});await page.mouse.up();await page.waitForTimeout(60);
  assert.equal(await page.evaluate(()=>window.MoonMail.game.moves),original.moves,'invalid swipe spends no move');
  await page.locator('[data-cell="0"]').click();assert.equal(await page.evaluate(()=>window.MoonMail.selected),0,'next tap is not swallowed after a swipe');await page.locator('[data-cell="0"]').click();
- await page.locator('#hint').click();assert.equal(await page.locator('.tile.hint').count(),2);
+ await page.locator('#hint').click();assert.equal(await page.locator('.tile.hint').count(),2);assert(await page.locator('.tile.hint').evaluateAll(tiles=>tiles.every(tile=>getComputedStyle(tile).transform==='none')),'hints highlight cells without moving them');
  await page.locator('#shuffle').click();await settled();assert.equal(await page.evaluate(()=>window.MoonMail.game.moves),original.moves);assert.equal(await page.locator('#shuffle').isEnabled(),false);
  const snapshot=Game.restore(await page.evaluate(()=>window.MoonMail.game.export())),pair=legalMoves(snapshot.board)[0];
+ await page.evaluate(()=>{
+   const board=document.querySelector('#board');window.__motionAudit={phases:[],motions:[],typeChanges:[],nodes:new Map([...board.querySelectorAll('img[data-uid]')].map(im=>[im.dataset.uid,im])),types:new Map()};
+   const collect=()=>{const audit=window.__motionAudit,phase=board.dataset.phase;if(audit.phases.at(-1)!==phase)audit.phases.push(phase);
+     for(const im of board.querySelectorAll('img[data-uid]')){const old=audit.types.get(im.dataset.uid);if(old!==undefined&&old!==im.dataset.type)audit.typeChanges.push(im.dataset.uid);audit.types.set(im.dataset.uid,im.dataset.type);
+       for(const animation of (im.closest('.piece-shell')||im).getAnimations()){if(animation.playState!=='running')continue;const first=animation.effect.getKeyframes()[0],matrix=new DOMMatrix(first.transform||'none');audit.motions.push({phase,dx:matrix.m41,dy:matrix.m42,duration:animation.effect.getTiming().duration});}}
+   };window.__motionObserver=new MutationObserver(collect);window.__motionObserver.observe(board,{subtree:true,childList:true,attributes:true,attributeFilter:['data-phase']});collect();
+ });
  await page.locator(`[data-cell="${pair[0]}"]`).click();await page.locator(`[data-cell="${pair[1]}"]`).click();await settled();
+ const motion=await page.evaluate(()=>{const a=window.__motionAudit;window.__motionObserver.disconnect();return {phases:a.phases,motions:a.motions,typeChanges:a.typeChanges,reused:[...document.querySelectorAll('#board img[data-uid]')].every(im=>!a.nodes.has(im.dataset.uid)||a.nodes.get(im.dataset.uid)===im)};});
+ assert.deepEqual(motion.typeChanges,[],'a surviving image keeps its fruit');assert(motion.reused,'surviving pieces reuse the same image nodes');
+ assert(motion.phases.indexOf('swap')<motion.phases.indexOf('clear')&&motion.phases.indexOf('clear')<motion.phases.indexOf('fall'),'swap finishes before clear and fall');
+ assert(motion.motions.some(m=>m.phase==='swap'&&m.duration>=200),'visible swap animation');
+ const falling=motion.motions.filter(m=>m.phase==='fall');assert(falling.length);assert(falling.every(m=>Math.abs(m.dx)<1&&m.dy<=0&&m.duration>=240),'pieces fall vertically from their prior position or above the board');
+ const idleBoard=await page.evaluate(()=>JSON.stringify(window.MoonMail.game.board));await page.waitForTimeout(600);assert.equal(await page.evaluate(()=>JSON.stringify(window.MoonMail.game.board)),idleBoard,'idle time never changes pieces');
  const after=await page.evaluate(()=>window.MoonMail.game.export());assert.equal(after.moves,original.moves-1);
  await page.locator('#home').click();assert.equal(await page.evaluate(()=>window.MoonMail.view),'home');await page.reload();await ready();
  await page.getByRole('button',{name:'Продолжить доставку',exact:true}).click();await settled();
@@ -91,7 +104,7 @@ let diagnostic;
    await shot('10-'+name);
  }
  await page.setViewportSize({width:390,height:844});await page.locator('#home').click();await shot('11-home-portrait');
- await page.locator('#help').click();assert((await page.getByRole('dialog').innerText()).includes('Памятка ночного почтальона'));await page.getByRole('button',{name:'Всё понятно',exact:true}).click();
+ await page.locator('#help').click();assert((await page.getByRole('dialog').innerText()).includes('Памятка ночного почтальона'));await page.getByRole('button',{name:'Включить плавную анимацию',exact:true}).click();assert(await page.getByRole('button',{name:'Сократить анимацию',exact:true}).isVisible());await page.getByRole('button',{name:'Всё понятно',exact:true}).click();
  // A hung illustration must not keep the whole game behind a loading screen.
  const stalled=await browser.newContext(),stalledPage=await stalled.newPage();
  await stalledPage.route('**/assets/snail.webp',()=>{});
