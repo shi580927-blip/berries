@@ -35,7 +35,7 @@ let diagnostic;
  await page.mouse.move(boxes[1].x+boxes[1].width/2,boxes[1].y+boxes[1].height/2,{steps:6});await page.mouse.up();await page.waitForTimeout(60);
  assert.equal(await page.evaluate(()=>window.MoonMail.game.moves),original.moves,'invalid swipe spends no move');
  await page.locator('[data-cell="0"]').click();assert.equal(await page.evaluate(()=>window.MoonMail.selected),0,'next tap is not swallowed after a swipe');await page.locator('[data-cell="0"]').click();
- await page.locator('#hint').click();assert.equal(await page.locator('.tile.hint').count(),2);
+ await page.locator('#hint').click();assert.equal(await page.locator('.tile.hint').count(),2);assert(await page.locator('.tile.hint').evaluateAll(tiles=>tiles.every(tile=>getComputedStyle(tile).transform==='none')),'hints highlight cells without moving them');
  await page.locator('#shuffle').click();await settled();assert.equal(await page.evaluate(()=>window.MoonMail.game.moves),original.moves);assert.equal(await page.locator('#shuffle').isEnabled(),false);
  const snapshot=Game.restore(await page.evaluate(()=>window.MoonMail.game.export())),pair=legalMoves(snapshot.board)[0];
  await page.evaluate(()=>{
