@@ -113,27 +113,32 @@ function updateHUD(snap){
 function renderBoard(snap,{motion=false,duration=240}={}){
  if(view!=='play'||!$('#board'))return Promise.resolve();
  const board=$('#board'),pieces=new Map();
- for(const im of board.querySelectorAll('img[data-uid]'))pieces.set(Number(im.dataset.uid),{im,rect:im.getBoundingClientRect()});
+ for(const im of board.querySelectorAll('img[data-uid]'))pieces.set(Number(im.dataset.uid),{im,shell:im.closest('.piece-shell'),rect:im.getBoundingClientRect()});
  const sealed=new Set(snap.seals),newInColumn=Array(7).fill(0);
  for(let i=0;i<49;i++)if(snap.board[i]&&!pieces.has(snap.board[i].uid))newInColumn[i%7]++;
  board.setAttribute('aria-busy',String(busy));
  board.innerHTML=snap.board.map((tile,i)=>{
    const good=tile?GOODS[tile.type]:null,special=tile?.special,urgent=tile&&tile.uid===snap.express?.uid;
    const desc=good?good.name+(sealed.has(i)?', почтовая пломба':'')+(special?', спецпосылка':''):'Отправлено';
-   return `<button class="tile ${sealed.has(i)?'sealed':''} ${selected===i?'selected':''} ${targeting?'targeting':''} ${!tile?'empty':''} ${special?'special-'+special:''} ${urgent?'urgent':''}" data-cell="${i}" role="gridcell" aria-rowindex="${Math.floor(i/7)+1}" aria-colindex="${i%7+1}" aria-label="${E(desc+(urgent?', срочное письмо, '+snap.express.left+' хода':''))}" aria-selected="${selected===i}" tabindex="${focused===i?'0':'-1'}" ${busy||!tile?'disabled':''}>${tile?`<span data-piece-slot="${i}"></span>`:''}${urgent?`<span class="urgent-badge" aria-hidden="true">✉ ${snap.express.left}</span>`:''}${sealed.has(i)?'<span class="seal-mark" aria-hidden="true">✦</span>':''}${special?'<span class="special-mark" aria-hidden="true"></span>':''}</button>`;
+   return `<button class="tile ${sealed.has(i)?'sealed':''} ${selected===i?'selected':''} ${targeting?'targeting':''} ${!tile?'empty':''} ${special?'special-'+special:''} ${urgent?'urgent':''}" data-cell="${i}" role="gridcell" aria-rowindex="${Math.floor(i/7)+1}" aria-colindex="${i%7+1}" aria-label="${E(desc+(urgent?', срочное письмо, '+snap.express.left+' хода':''))}" aria-selected="${selected===i}" tabindex="${focused===i?'0':'-1'}" ${busy||!tile?'disabled':''}>${tile?`<span data-piece-slot="${i}"></span>`:''}${sealed.has(i)?'<span class="seal-mark" aria-hidden="true">✦</span>':''}</button>`;
  }).join('');
  const targets=[];
  for(const slot of board.querySelectorAll('[data-piece-slot]')){
    const at=Number(slot.dataset.pieceSlot),tile=snap.board[at],old=pieces.get(tile.uid),im=old?.im||document.createElement('img');
    const src='assets/'+GOODS[tile.type].file;if(im.getAttribute('src')!==src)im.src=src;
-   im.alt='';im.draggable=false;im.dataset.uid=String(tile.uid);im.dataset.type=String(tile.type);slot.replaceWith(im);targets.push({at,old,im});
+   im.alt='';im.draggable=false;im.dataset.uid=String(tile.uid);im.dataset.type=String(tile.type);
+   const shell=old?.shell||document.createElement('span');shell.className='piece-shell';
+   for(const mark of shell.querySelectorAll('.special-mark,.urgent-badge'))mark.remove();shell.append(im);
+   if(tile.special){const mark=document.createElement('span');mark.className='special-mark';mark.setAttribute('aria-hidden','true');shell.append(mark);}
+   if(tile.uid===snap.express?.uid){const badge=document.createElement('span');badge.className='urgent-badge';badge.setAttribute('aria-hidden','true');badge.textContent='✉ '+snap.express.left;shell.append(badge);}
+   slot.replaceWith(shell);targets.push({at,old,im,shell});
  }
  if(!motion||reduced())return Promise.resolve();
- const animations=[];
- for(const {at,old,im} of targets){
-   const now=im.getBoundingClientRect(),dx=old?old.rect.x-now.x:0,dy=old?old.rect.y-now.y:-newInColumn[at%7]*(board.children[at].getBoundingClientRect().height+5);
+ const animations=[],gap=parseFloat(getComputedStyle(board).rowGap)||0;
+ for(const {at,old,im,shell} of targets){
+   const now=im.getBoundingClientRect(),dx=old?old.rect.x-now.x:0,dy=old?old.rect.y-now.y:-newInColumn[at%7]*(board.children[at].getBoundingClientRect().height+gap);
    if(Math.hypot(dx,dy)<1)continue;
-   const animation=im.animate([{transform:`translate(${dx}px,${dy}px)`,opacity:old?1:.85},{transform:'translate(0,0)',opacity:1}],{duration,easing:'cubic-bezier(.2,.65,.3,1)'});
+   const animation=shell.animate([{transform:`translate(${dx}px,${dy}px)`,opacity:old?1:.85},{transform:'translate(0,0)',opacity:1}],{duration,easing:'cubic-bezier(.2,.65,.3,1)'});
    animations.push(animation.finished.catch(()=>{}));
  }
  return Promise.all(animations);
@@ -144,7 +149,7 @@ async function removePieces(phase){
  const animations=[];
  for(const {at} of phase.removed||[]){
    const im=$(`[data-cell="${at}"] img[data-uid]`);if(!im)continue;
-   const animation=im.animate([{transform:'scale(1)',opacity:1},{transform:'scale(.3)',opacity:0}],{duration:160,easing:'ease-in',fill:'forwards'});
+   const animation=(im.closest('.piece-shell')||im).animate([{transform:'scale(1)',opacity:1},{transform:'scale(.3)',opacity:0}],{duration:160,easing:'ease-in',fill:'forwards'});
    animations.push(animation.finished.catch(()=>{}));
  }
  await Promise.all(animations);
@@ -162,7 +167,7 @@ function tap(at){
 function attempt(a,b){
  if(busy||game.finished)return;sound.unlock();clearHint();selected=null;
  const result=game.swap(a,b);
- if(!result.ok){sound.play('bad');renderBoard(game.snapshot());const tile=$(`[data-cell="${a}"]`);if(tile&&!reduced())tile.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}],{duration:200});scheduleHint();return;}
+ if(!result.ok){sound.play('bad');renderBoard(game.snapshot());const tile=$(`[data-cell="${a}"]`);if(tile&&!reduced())tile.animate([{boxShadow:'inset 0 0 0 1px #eab46a'},{boxShadow:'inset 0 0 0 3px #eab46a'},{boxShadow:'inset 0 0 0 1px #eab46a'}],{duration:180});scheduleHint();return;}
  sound.play('swap');act(result);
 }
 function animate(el,frames,options){if(reduced()){el.remove();return;}const anim=el.animate(frames,options);anim.finished.then(()=>el.remove()).catch(()=>el.remove());}

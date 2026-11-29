@@ -42,7 +42,7 @@ let diagnostic;
    const board=document.querySelector('#board');window.__motionAudit={phases:[],motions:[],typeChanges:[],nodes:new Map([...board.querySelectorAll('img[data-uid]')].map(im=>[im.dataset.uid,im])),types:new Map()};
    const collect=()=>{const audit=window.__motionAudit,phase=board.dataset.phase;if(audit.phases.at(-1)!==phase)audit.phases.push(phase);
      for(const im of board.querySelectorAll('img[data-uid]')){const old=audit.types.get(im.dataset.uid);if(old!==undefined&&old!==im.dataset.type)audit.typeChanges.push(im.dataset.uid);audit.types.set(im.dataset.uid,im.dataset.type);
-       for(const animation of im.getAnimations()){if(animation.playState!=='running')continue;const first=animation.effect.getKeyframes()[0],matrix=new DOMMatrix(first.transform||'none');audit.motions.push({phase,dx:matrix.m41,dy:matrix.m42,duration:animation.effect.getTiming().duration});}}
+       for(const animation of (im.closest('.piece-shell')||im).getAnimations()){if(animation.playState!=='running')continue;const first=animation.effect.getKeyframes()[0],matrix=new DOMMatrix(first.transform||'none');audit.motions.push({phase,dx:matrix.m41,dy:matrix.m42,duration:animation.effect.getTiming().duration});}}
    };window.__motionObserver=new MutationObserver(collect);window.__motionObserver.observe(board,{subtree:true,childList:true,attributes:true,attributeFilter:['data-phase']});collect();
  });
  await page.locator(`[data-cell="${pair[0]}"]`).click();await page.locator(`[data-cell="${pair[1]}"]`).click();await settled();
