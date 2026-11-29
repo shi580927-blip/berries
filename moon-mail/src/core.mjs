@@ -150,11 +150,11 @@ export class Game{
      phases.push(this.snapshot({kind:'clear',removed,creation,chain}));
      this.fill();phases.push(this.snapshot({kind:'fall',chain}));
      initial=null;prefer=null;
-     if(this.won())break;
    }
    this.maxChain=Math.max(this.maxChain,chain);
    // Extremely lucky cascades get a bounded, match-free reshuffle without consuming a move.
-   if(runs(this.board).length||!legalMoves(this.board).length){this.shuffleBoard();phases.push(this.snapshot({kind:'shuffle'}));}
+   if(runs(this.board).length){this.shuffleBoard();phases.push(this.snapshot({kind:'shuffle',reason:'cascade-limit'}));}
+   else if(!this.won()&&!this.lost()&&!legalMoves(this.board).length){this.shuffleBoard();phases.push(this.snapshot({kind:'shuffle',reason:'no-moves'}));}
    this.finished=this.won()||this.lost();
    return phases;
  }
@@ -186,7 +186,7 @@ export class Game{
  shuffle(){
    if(this.finished||this.usedShuffle)return {ok:false,phases:[]};
    if(!this.shuffleBoard())return {ok:false,phases:[]};
-   if(this.express&&!this.board.some(t=>t.uid===this.express.uid))this.spawnExpress();this.usedShuffle=true;return {ok:true,phases:[this.snapshot({kind:'shuffle'})]};
+   if(this.express&&!this.board.some(t=>t.uid===this.express.uid))this.spawnExpress();this.usedShuffle=true;return {ok:true,phases:[this.snapshot({kind:'shuffle',reason:'manual'})]};
  }
  export(){return {version:1,express:this.express?{...this.express}:null,expressDelivered:this.expressDelivered||0,expressWait:this.expressWait||0,level:this.level,rng:this.rng.state,uid:this.uid,moves:this.moves,score:this.score,energy:this.energy,light:this.light,sealsCleared:this.sealsCleared,collected:this.collected.slice(),usedShuffle:this.usedShuffle,turn:this.turn,maxChain:this.maxChain,board:copyBoard(this.board),seals:[...this.seals],finished:this.finished};}
  static restore(data){

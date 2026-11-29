@@ -1,7 +1,7 @@
-import {Game,GOODS,CHARGE,SIZE,adjacent,legalMoves,runs} from './core.mjs?v=2';
-import {LEVELS,ACTS,freeLevel} from './story.mjs?v=2';
-import {Record} from './record.mjs?v=2';
-import {Sound} from './sound.mjs?v=2';
+import {Game,GOODS,CHARGE,SIZE,adjacent,legalMoves,runs} from './core.mjs?v=3';
+import {LEVELS,ACTS,freeLevel} from './story.mjs?v=3';
+import {Record} from './record.mjs?v=3';
+import {Sound} from './sound.mjs?v=3';
 
 const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const screen=$('#screen'),dialog=$('#dialog'),back=$('#landscape'),particles=$('#particles');
@@ -9,7 +9,7 @@ let storage;try{storage=window.localStorage;}catch{storage={getItem:()=>null,set
 const record=new Record(storage),sound=new Sound(record);
 if(record.state.active)try{const saved=Game.restore(record.state.active);if(saved.won())record.complete(saved);}catch{}
 let view='home',game=null,selected=null,focused=0,targeting=false,busy=false,revision=0,hintTimer=null,toastTimer=null,drag=null,skipClick=false,keyboardInput=false;
-const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced=()=>record.state.motion==='reduced'||(record.state.motion!=='normal'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 const API={ready:false,record,get game(){return game},get view(){return view},get busy(){return busy},get selected(){return selected}};
 window.MoonMail=API;
 
@@ -110,21 +110,46 @@ function updateHUD(snap){
  $('#hint').disabled=busy;$('#score').textContent=snap.score.toLocaleString('ru-RU');
  if($('#express-copy')){$('#express-copy').textContent=snap.express?'Соберите предмет с ✉. Осталось ходов: '+snap.express.left:'Следующее письмо через '+(snap.expressWait||1)+' хода.';$('#express-reward').textContent='Доставлено: '+(snap.expressDelivered||0)+' · награда до +2 ходов';}
 }
-function renderBoard(snap){
- if(view!=='play'||!$('#board'))return;
- const board=$('#board'),positions=new Map();for(const im of board.querySelectorAll('img[data-uid]'))positions.set(Number(im.dataset.uid),im.getBoundingClientRect());
- const sealed=new Set(snap.seals);
+function renderBoard(snap,{motion=false,duration=240}={}){
+ if(view!=='play'||!$('#board'))return Promise.resolve();
+ const board=$('#board'),pieces=new Map();
+ for(const im of board.querySelectorAll('img[data-uid]'))pieces.set(Number(im.dataset.uid),{im,rect:im.getBoundingClientRect()});
+ const sealed=new Set(snap.seals),newInColumn=Array(7).fill(0);
+ for(let i=0;i<49;i++)if(snap.board[i]&&!pieces.has(snap.board[i].uid))newInColumn[i%7]++;
+ board.setAttribute('aria-busy',String(busy));
  board.innerHTML=snap.board.map((tile,i)=>{
    const good=tile?GOODS[tile.type]:null,special=tile?.special,urgent=tile&&tile.uid===snap.express?.uid;
    const desc=good?good.name+(sealed.has(i)?', почтовая пломба':'')+(special?', спецпосылка':''):'Отправлено';
-   return `<button class="tile ${sealed.has(i)?'sealed':''} ${selected===i?'selected':''} ${targeting?'targeting':''} ${!tile?'empty':''} ${special?'special-'+special:''} ${urgent?'urgent':''}" data-cell="${i}" role="gridcell" aria-rowindex="${Math.floor(i/7)+1}" aria-colindex="${i%7+1}" aria-label="${E(desc+(urgent?', срочное письмо, '+snap.express.left+' хода':''))}" aria-selected="${selected===i}" tabindex="${focused===i?'0':'-1'}" ${busy||!tile?'disabled':''}>${tile?`<img src="assets/${good.file}" alt="" draggable="false" data-uid="${tile.uid}">`:''}${urgent?`<span class="urgent-badge" aria-hidden="true">✉ ${snap.express.left}</span>`:''}${sealed.has(i)?'<span class="seal-mark" aria-hidden="true">✦</span>':''}${special?'<span class="special-mark" aria-hidden="true"></span>':''}</button>`;
+   return `<button class="tile ${sealed.has(i)?'sealed':''} ${selected===i?'selected':''} ${targeting?'targeting':''} ${!tile?'empty':''} ${special?'special-'+special:''} ${urgent?'urgent':''}" data-cell="${i}" role="gridcell" aria-rowindex="${Math.floor(i/7)+1}" aria-colindex="${i%7+1}" aria-label="${E(desc+(urgent?', срочное письмо, '+snap.express.left+' хода':''))}" aria-selected="${selected===i}" tabindex="${focused===i?'0':'-1'}" ${busy||!tile?'disabled':''}>${tile?`<span data-piece-slot="${i}"></span>`:''}${urgent?`<span class="urgent-badge" aria-hidden="true">✉ ${snap.express.left}</span>`:''}${sealed.has(i)?'<span class="seal-mark" aria-hidden="true">✦</span>':''}${special?'<span class="special-mark" aria-hidden="true"></span>':''}</button>`;
  }).join('');
- if(!reduced())for(const im of board.querySelectorAll('img[data-uid]')){
-   const old=positions.get(Number(im.dataset.uid)),now=im.getBoundingClientRect();
-   if(old&&Math.hypot(old.x-now.x,old.y-now.y)>4)im.animate([{transform:`translate(${old.x-now.x}px,${old.y-now.y}px)`},{transform:'translate(0,0)'}],{duration:170,easing:'cubic-bezier(.2,.65,.3,1)'});
-   else if(!old)im.animate([{opacity:.2,transform:'translateY(-17px) scale(.7)'},{opacity:1,transform:'none'}],{duration:170,easing:'ease-out'});
+ const targets=[];
+ for(const slot of board.querySelectorAll('[data-piece-slot]')){
+   const at=Number(slot.dataset.pieceSlot),tile=snap.board[at],old=pieces.get(tile.uid),im=old?.im||document.createElement('img');
+   const src='assets/'+GOODS[tile.type].file;if(im.getAttribute('src')!==src)im.src=src;
+   im.alt='';im.draggable=false;im.dataset.uid=String(tile.uid);im.dataset.type=String(tile.type);slot.replaceWith(im);targets.push({at,old,im});
  }
+ if(!motion||reduced())return Promise.resolve();
+ const animations=[];
+ for(const {at,old,im} of targets){
+   const now=im.getBoundingClientRect(),dx=old?old.rect.x-now.x:0,dy=old?old.rect.y-now.y:-newInColumn[at%7]*(board.children[at].getBoundingClientRect().height+5);
+   if(Math.hypot(dx,dy)<1)continue;
+   const animation=im.animate([{transform:`translate(${dx}px,${dy}px)`,opacity:old?1:.85},{transform:'translate(0,0)',opacity:1}],{duration,easing:'cubic-bezier(.2,.65,.3,1)'});
+   animations.push(animation.finished.catch(()=>{}));
+ }
+ return Promise.all(animations);
 }
+async function removePieces(phase){
+ clearEffects(phase);sound.play('match',phase.chain);
+ if(reduced()){await new Promise(resolve=>setTimeout(resolve,70));return;}
+ const animations=[];
+ for(const {at} of phase.removed||[]){
+   const im=$(`[data-cell="${at}"] img[data-uid]`);if(!im)continue;
+   const animation=im.animate([{transform:'scale(1)',opacity:1},{transform:'scale(.3)',opacity:0}],{duration:160,easing:'ease-in',fill:'forwards'});
+   animations.push(animation.finished.catch(()=>{}));
+ }
+ await Promise.all(animations);
+}
+
 function focusCell(){const board=$('#board');if(!board)return;for(const el of board.querySelectorAll('[data-cell]'))el.tabIndex=Number(el.dataset.cell)===focused?0:-1;board.querySelector(`[data-cell="${focused}"]`)?.focus({preventScroll:true});}
 function tap(at){
  sound.unlock();if(busy||game.finished)return;clearHint();focused=at;
@@ -157,22 +182,36 @@ function clearEffects(phase){
 }
 async function act(result){
  if(!result.ok)return;busy=true;targeting=false;selected=null;clearHint();const token=revision;save(game);
+ const current=()=>view==='play'&&revision===token;
  try{
    for(const phase of result.phases){
-     if(view!=='play'||revision!==token)return;
-     if(phase.kind==='clear'){clearEffects(phase);sound.play('match',phase.chain);}
+     if(!current())return;
+     $('#board').dataset.phase=phase.kind;
+     if(phase.kind==='shuffle'){
+       const message=phase.reason==='manual'?'Перемешиваем по вашему выбору.':phase.reason==='no-moves'?'Доступных сочетаний нет — перемешиваем без потери хода.':'Длинная цепочка закончилась — размещаем посылки заново.';
+       $('#board-note').textContent=message;toast(message);await new Promise(resolve=>setTimeout(resolve,reduced()?70:350));if(!current())return;
+     }
+     if(phase.kind==='clear'){
+       $('#board-note').textContent=phase.chain>1?'Новое совпадение после падения.':'Отправляем совпавшие посылки.';
+       await removePieces(phase);if(!current())return;
+     }else if(phase.kind==='fall')$('#board-note').textContent='Посылки падают вниз, новые приходят сверху.';
+     else if(phase.kind==='swap')$('#board-note').textContent='Меняем две соседние посылки.';
+     await renderBoard(phase,{motion:['swap','fall','shuffle'].includes(phase.kind),duration:phase.kind==='shuffle'?420:phase.kind==='swap'?220:250});
+     if(!current())return;updateHUD(phase);
      if(phase.event==='delivered'){toast('Срочное письмо доставлено! +'+phase.bonus+' хода.');sound.play('lantern');}else if(phase.event==='departed')toast('Письмо уехало следующим рейсом. На поле уже новое — попробуем его.');
-     renderBoard(phase);updateHUD(phase);
      if(phase.creation)toast(phase.creation.special==='rainbow'?'Посылка-радуга! Поменяйте её с нужным цветом.':phase.creation.special==='bomb'?'Большая спецпосылка! Сработает при перестановке.':'Спецпосылка расчистит целую линию.');
-     await new Promise(r=>setTimeout(r,reduced()?20:phase.kind==='express'?0:Math.min(155,1800/result.phases.length)));
+     if(reduced()&&phase.kind!=='clear')await new Promise(resolve=>setTimeout(resolve,20));
    }
- }finally{if(revision===token&&view==='play'){busy=false;updateHUD(game.snapshot());renderBoard(game.snapshot());if(keyboardInput)focusCell();}}
- if(revision!==token||view!=='play')return;
+ }finally{if(current()){
+   busy=false;updateHUD(game.snapshot());renderBoard(game.snapshot());$('#board').dataset.phase='idle';$('#board-note').textContent='Меняйте соседние посылки. Три одинаковых — в отправку.';if(keyboardInput)focusCell();
+ }}
+ if(!current())return;
  if(game.won()){win();return;}if(game.lost()){lose();return;}
  const done=game.goals().filter(g=>g.done>=g.need).length;
  $('#quip').textContent=done?'«Одна посылка уже на месте. Остальным — приготовиться!»':game.energy>=CHARGE?'«Фонарь готов. Свет сегодня за наш счёт».':'«Каждое хорошее сочетание — маленькое письмо удаче». ';
  scheduleHint();
 }
+
 function clearHint(){clearTimeout(hintTimer);for(const el of document.querySelectorAll('.hint'))el.classList.remove('hint');}
 function bestHint(){
  const moves=legalMoves(game.board);let best=moves[0],score=-Infinity;
@@ -207,7 +246,7 @@ function journal(){
 }
 function help(){
  if(busy){toast('Сначала отправим эти посылки — и откроем памятку.');return;}
- openDialog({title:'Памятка ночного почтальона',body:`<div class="help-list"><div class="help-item"><b>Три одинаковых.</b> Нажмите на предмет и на соседний — или проведите пальцем. Собирайте указанные в заказе посылки.</div><div class="help-item"><b>Длинные сочетания.</b> Четыре в ряд создают линейную спецпосылку. Пять — посылку-радугу. Пересечения — большую взрывную посылку. Меняйте спецпосылку с соседней, чтобы открыть её.</div><div class="help-item"><b>Почтовые пломбы.</b> Собирайте сочетания над клетками с пунктирной рамкой и маленькой печатью.</div><div class="help-item"><b>Ночной фонарь.</b> Заряжается сочетаниями. Нажмите «Зажечь фонарь», затем на клетку: очистятся её строка и столбец. Ход не тратится.</div><div class="help-item"><b>Срочные письма.</b> Со второй станции ищите предмет с конвертом и числом. Соберите его за три своих хода: получите до двух ходов обратно и немного света. Если не успеете, письмо просто отправится следующим поездом. На станции улиток доставьте два таких письма.</div><div class="help-item"><b>Всегда можно ещё раз.</b> Подсказки бесплатны, перемешивание — одно на станцию. Повторные попытки без ожидания. Клавиатура: стрелки, Enter, Escape.</div></div>`,buttons:[{text:'Всё понятно',action:()=>{if(view==='play')scheduleHint();}}]});
+ openDialog({title:'Памятка ночного почтальона',body:`<div class="help-list"><div class="help-item"><b>Три одинаковых.</b> Нажмите на предмет и на соседний — или проведите пальцем. Собирайте указанные в заказе посылки.</div><div class="help-item"><b>Длинные сочетания.</b> Четыре в ряд создают линейную спецпосылку. Пять — посылку-радугу. Пересечения — большую взрывную посылку. Меняйте спецпосылку с соседней, чтобы открыть её.</div><div class="help-item"><b>Почтовые пломбы.</b> Собирайте сочетания над клетками с пунктирной рамкой и маленькой печатью.</div><div class="help-item"><b>Ночной фонарь.</b> Заряжается сочетаниями. Нажмите «Зажечь фонарь», затем на клетку: очистятся её строка и столбец. Ход не тратится.</div><div class="help-item"><b>Срочные письма.</b> Со второй станции ищите предмет с конвертом и числом. Соберите его за три своих хода: получите до двух ходов обратно и немного света. Если не успеете, письмо просто отправится следующим поездом. На станции улиток доставьте два таких письма.</div><div class="help-item"><b>Всегда можно ещё раз.</b> Подсказки бесплатны, перемешивание — одно на станцию. Повторные попытки без ожидания. Клавиатура: стрелки, Enter, Escape.</div></div>`,buttons:[{text:reduced()?'Включить плавную анимацию':'Сократить анимацию',secondary:true,action:()=>{record.state.motion=reduced()?'normal':'reduced';record.save();help();}},{text:'Всё понятно',action:()=>{if(view==='play')scheduleHint();}}]});
 }
 $('#home').onclick=()=>{if(game&&view==='play'&&!game.won())save(game);home();};
 $('#sound').onclick=()=>{sound.toggleSound();settings();};$('#music').onclick=()=>{sound.toggleMusic();settings();};$('#help').onclick=help;

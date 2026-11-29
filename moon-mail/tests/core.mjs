@@ -11,10 +11,17 @@ for(const level of LEVELS)for(let seed=1;seed<=15;seed++){
  const before=JSON.stringify(game.export());assert(!game.swap(0,48).ok);assert.equal(JSON.stringify(game.export()),before,'invalid non-neighbour swap is inert');
  for(let n=0;n<120&&!game.finished;n++){
    const action=bestAction(game);assert(action,'settled board always has an action');
-   const moves=game.moves;const result=action.kind==='lantern'?game.lantern(action.at):game.swap(action.a,action.b);assert(result.ok);actions++;
+   const moves=game.moves;const previous=game.board.map(t=>({...t}));const result=action.kind==='lantern'?game.lantern(action.at):game.swap(action.a,action.b);assert(result.ok);actions++;
    const bonus=result.phases.reduce((n,p)=>n+(p.bonus||0),0);assert.equal(game.moves,moves-(action.kind==='swap'?1:0)+bonus);
    assert.equal(game.board.length,49);assert(game.board.every(Boolean));assert.equal(new Set(game.board.map(t=>t.uid)).size,49);
-   assert.equal(runs(game.board).length,0,'all cascades end on a settled board');assert(legalMoves(game.board).length,'no dead boards');
+   assert.equal(runs(game.board).length,0,'all cascades end on a settled board');if(!game.finished)assert(legalMoves(game.board).length,'no dead boards');
+   let prior=previous;
+   for(const phase of result.phases){
+     const beforeByUid=new Map(prior.filter(Boolean).map((tile,i)=>[tile.uid,{tile,at:prior.indexOf(tile)}]));
+     phase.board.forEach((tile,at)=>{if(!tile)return;const old=beforeByUid.get(tile.uid);if(!old)return;assert.equal(tile.type,old.tile.type,'an existing piece never changes its fruit');if(phase.kind==='fall'){assert.equal(at%7,old.at%7,'gravity cannot move a piece sideways');assert(at>=old.at,'gravity cannot move an existing piece upward');}if(['clear','express'].includes(phase.kind))assert.equal(at,old.at,'clearing and mail counters cannot reposition survivors');});
+     if(phase.kind==='shuffle')assert(['manual','no-moves','cascade-limit'].includes(phase.reason),'every reshuffle has an explicit reason');
+     prior=phase.board;
+   }
    assert(game.energy>=0&&game.energy<=9);assert(game.moves>=0);
    assert.equal(game.sealsCleared+game.seals.size,level.seals.length);
    if(n%5===0){const restored=Game.restore(game.export());assert.deepEqual(restored.export(),game.export());}
@@ -22,6 +29,9 @@ for(const level of LEVELS)for(let seed=1;seed<=15;seed++){
  if(game.won())won++;assert(game.finished,'attempt must terminate');
  assert.equal(game.swap(0,1).ok,false,'completed attempts do not keep accepting moves');
 }
+// A winning cascade must finish falling, without replacing the whole winning field.
+const victory=new Game({...LEVELS[0],goals:[{kind:'goods',type:0,need:1}]},9);
+const winning= victory.swap(7,14);assert(victory.won());assert(winning.phases.some(p=>p.kind==='clear'&&p.chain===2));assert(!winning.phases.some(p=>p.kind==='shuffle'),'victory is not a reason to reshuffle');
 // Explicit special creation and propagation, independent of lucky refills.
 const g=new Game({...LEVELS[0],moves:100,goals:[{kind:'goods',type:0,need:999}]},43);
 const simple=()=>Array.from({length:49},(_,i)=>({uid:i+1,type:(i%7+Math.floor(i/7)*2)%6,special:null}));

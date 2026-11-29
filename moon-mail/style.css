@@ -12,3 +12,6 @@
 @media(max-width:760px) and (orientation:portrait){.journey{gap:4px;margin:0 auto 12px;padding:0 17px}.journey-label{display:none}.journey-stop{height:23px;font-size:10px}.journey-stop.here{font-size:17px}.journey-stop:not(:last-child)::after{width:5px}.express-card{padding:7px 10px;margin-top:8px;gap:10px}.express-card>img{width:42px;height:47px}.express-card b{font-size:11px}.express-card p{margin:1px 0;font-size:10px}.express-card small{margin-top:2px}.urgent-badge{font-size:9px;padding:1px 2px;top:-3px;right:-2px}}
 @media(max-height:500px) and (orientation:landscape){.journey{display:none}.express-card{padding:6px;margin-top:7px;gap:5px}.express-card>img{width:32px;height:44px}.express-card b{font-size:9px}.express-card p{font-size:9px;line-height:1.35;margin-top:2px}.express-card small{font-size:8px;margin-top:3px}.order-paper>.eyebrow,.order-paper h3{display:none}.lamp-card p{display:none}.urgent-badge{font-size:8px;padding:1px 2px;top:-2px}.order-paper .goal{padding:5px 0}}
 @media(prefers-reduced-motion:reduce){.tile.urgent img{animation:none}}
+
+/* Motion is tied to rule phases, never to an idle repaint. */
+.board-frame{overflow:hidden}.tile.urgent img{animation:none}
