@@ -39,7 +39,7 @@ let diagnostic;
     else if(a.kind==='command'){assert(await page.locator('#command-'+a.action).isEnabled(),a.action+' available in real UI');await page.locator('#command-'+a.action).click();}
     else{await page.locator(`[data-cell="${a.pair[0]}"]`).click();await page.locator(`[data-cell="${a.pair[1]}"]`).click();}
     await settled(page);await checkHUD();const after=await state();
-    if(after.bridge&&!captures.has('bridge')){assert.equal(await page.locator('#bridge-deck').getAttribute('opacity'),'1');await shot('03-bridge-repaired');captures.add('bridge');}
+    if(after.bridge&&!captures.has('bridge')){assert.equal(await page.locator('#bridge-deck').getAttribute('opacity'),'1');assert(await page.locator('#toast').evaluate(el=>!el.classList.contains('show')||!el.textContent.includes('Мост разобран')),'repair clears the old blocked message');await shot('03-bridge-repaired');captures.add('bridge');}
     if(after.snail&&!captures.has('snail')){assert.equal(await page.locator('#snail-passenger').getAttribute('display'),'inline');assert.equal(await page.locator('#snail-on-ground').getAttribute('display'),'none');await shot('05-semyon-on-board');captures.add('snail');}
    }
    assert(await page.getByRole('dialog').isVisible());await page.getByRole('button',{name:'Новая раскладка',exact:true}).click();await settled(page);
