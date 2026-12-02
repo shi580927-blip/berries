@@ -52,7 +52,7 @@ let diagnostic;
  for(const [name,width,height] of [['desktop',1440,900],['laptop',1366,768],['portrait',390,844],['landscape',844,390],['small-landscape',667,375]]){
   await page.setViewportSize({width,height});await page.waitForTimeout(100);
   const layout=await page.evaluate(()=>({body:document.documentElement.scrollWidth,width:innerWidth,board:document.querySelector('#board').getBoundingClientRect().toJSON()}));
-  assert(layout.body<=width+1,name+' no sideways overflow');assert(layout.board.x>=0&&layout.board.right<=width+1&&layout.board.width>=200,name+' usable field');if(height<500)assert(layout.board.bottom<=height+1,name+' all rows visible');await shot('07-'+name);
+  assert(layout.body<=width+1,name+' no sideways overflow');assert(layout.board.x>=0&&layout.board.right<=width+1&&layout.board.width>=200,name+' usable field');if(height<500||height===844||height===768)assert(layout.board.bottom<=height+1,name+' all rows visible');if(height===844)assert(await page.locator('.board-controls').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1),'portrait controls stay with the board');await shot('07-'+name);
  }
  await page.setViewportSize({width:390,height:844});await page.locator('#help').click();assert((await page.getByRole('dialog').innerText()).includes('Команды тоже тратят ход'));await page.getByRole('button',{name:'Понятно',exact:true}).click();
  // A valid final-turn profile tests actual failure and same-seed retry, in a separate context.

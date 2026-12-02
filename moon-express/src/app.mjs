@@ -45,7 +45,7 @@ function render(g){
  for(const el of main.querySelectorAll('[data-route]'))el.onclick=()=>{if(busy)return;const r=game.choose(el.dataset.route);if(r.ok){save.checkpoint(game);updateHUD();toast(game.route==='short'?'Через мост: подготовьте инструменты.':'Через брод: берегите свет и перекус для Семёна.');}};
  for(const el of main.querySelectorAll('[data-command]'))el.onclick=()=>{if(!busy)apply(game.command(el.dataset.command));};
  $('#brake').onclick=()=>{if(busy)return;game.brake();save.checkpoint(game);updateHUD();};
- $('#hint').onclick=()=>{if(busy)return;const pair=suggest(game);board.highlight(pair);toast('Подсветили доступное сочетание. Сверьтесь с нужными запасами и выберите ход.');};
+ $('#hint').onclick=()=>{if(busy)return;if(game.pos===2&&!game.route){toast('Сначала выберите путь: мост или брод.');return;}const pair=suggest(game);board.highlight(pair);toast('Подсветили доступное сочетание. Сверьтесь с нужными запасами и выберите ход.');};
  $('#shuffle').onclick=()=>{if(!busy)apply(game.shuffle());};
  $('#new-run').onclick=()=>{if(busy)return;if(game.status!=='playing'){render(save.start());return;}modal('Отправить новый поезд?','<p>Текущий рейс начнётся заново с другой раскладкой. Полученные знаки отличия останутся.</p>',[{text:'Новый рейс',action:()=>render(save.start())},{text:'Продолжить этот',secondary:true}]);};
  $('#report').onclick=finish;
@@ -64,7 +64,7 @@ function attempt(a,b){const result=game.swap(a,b);if(!result.ok){board.draw(game
 function gainLabels(gains){for(const [key,n] of Object.entries(gains)){const el=$('#stock-'+key);if(!el)continue;const badge=document.createElement('span');badge.className='gain-label';badge.textContent='+'+n;el.append(badge);setTimeout(()=>badge.remove(),1000);}}
 async function apply(result){
  if(!result?.ok)return;
- const token=revision;busy=true;save.checkpoint(game);for(const button of main.querySelectorAll('button'))button.disabled=true;board.busy=true;
+ const token=revision;busy=true;clearTimeout(toastTimer);$('#toast').classList.remove('show');save.checkpoint(game);for(const button of main.querySelectorAll('button'))button.disabled=true;board.busy=true;
  try{
   if(result.match)await board.play(result.match.phases);
   if(token!==revision)return;
@@ -79,7 +79,7 @@ async function apply(result){
    if(event.kind==='tea'){toast('Кочегар подкрепился: +2 топлива.');$('#scene-caption').textContent='Сытый кочегар — уверенный поезд.';}
    if(event.kind==='blocked'){$('#scene-caption').textContent=blockText[event.reason]||'Поезд пока стоит.';toast(blockText[event.reason]||'Поезд пока стоит.');}
    if(event.kind==='held')$('#scene-caption').textContent='Притормозили. Запасы пополнены, топливо сбережено.';
-   if(event.kind==='fork')toast('Развилка впереди: инструменты для моста или свет для брода?');
+   if(event.kind==='fork')toast(game.route==='short'?'Развилка. Идём через мост.':game.route==='long'?'Развилка. Идём через туманный брод.':'Развилка: выберите путь в диспетчерской.');
   }
  }finally{if(token===revision){busy=false;board.unlock(game.board.snapshot());updateHUD();if(!save.available)toast('Не удалось сохранить в браузере. Рейс доступен до закрытия страницы.');}}
  if(token===revision&&game.status!=='playing')finish();
