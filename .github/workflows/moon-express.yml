@@ -1,0 +1,39 @@
+name: Moon Express route and interface QA
+on:
+  push:
+    branches: [ feature/moon-mail-express ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check route rules and compare strategies
+        run: |
+          node --check moon-express/src/app.mjs
+          node --check moon-express/src/scene.mjs
+          node --check moon-express/tests/browser.cjs
+          node moon-express/tests/rules.mjs
+          node moon-express/tests/balance.mjs
+      - name: Prepare browser
+        run: npm install --no-save playwright@1.56.1
+      - name: Play both routes through real controls
+        env:
+          EXPRESS_SCREENSHOTS: express-screenshots
+        run: |
+          BERRIES_CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)"
+          test -n "$BERRIES_CHROMIUM_PATH"
+          export BERRIES_CHROMIUM_PATH
+          python3 -m http.server 8899 --directory . >/tmp/express-http.log 2>&1 &
+          timeout 300s node moon-express/tests/browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moon-express-playtest
+          path: |
+            express-screenshots/*.png
+            moon-express/docs/balance.json
+          retention-days: 14
