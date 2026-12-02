@@ -1,0 +1,34 @@
+[
+  {
+    "route": "short",
+    "policy": "resource-aware",
+    "attempts": 100,
+    "wins": 81,
+    "bonus": 97,
+    "averageTurns": 10.7
+  },
+  {
+    "route": "short",
+    "policy": "unfocused",
+    "attempts": 100,
+    "wins": 48,
+    "bonus": 80,
+    "averageTurns": 11.6
+  },
+  {
+    "route": "long",
+    "policy": "resource-aware",
+    "attempts": 100,
+    "wins": 93,
+    "bonus": 96,
+    "averageTurns": 10.8
+  },
+  {
+    "route": "long",
+    "policy": "unfocused",
+    "attempts": 100,
+    "wins": 72,
+    "bonus": 90,
+    "averageTurns": 12.2
+  }
+]
