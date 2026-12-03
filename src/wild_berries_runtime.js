@@ -27,15 +27,20 @@
    p.init=function initWild(data){
      originalInit.call(this,data);
      this.berryMode=C.read().mode||'calm';
+     this.jumpLevel=this.berryMode==='wild'?this.no>=2:[2,9,19,27].includes(this.no);
+     this.jumpClock=0;this.wildFrozen=false;
      // Never mutate shared campaign layouts or run legacy every-resolve madness.
      if(this.berryMode==='wild'){
        // Weave easier berry goals between ice, acorns and roots.
        const layouts=[1,2,11,4,16,5,12,7,21,9,13,6,17,8,22,10,14,18,3,23,15,19,24,20,25,27,26,29,28,30];
        this.cfg=C.LEVELS[layouts[this.no-1]];
+     }else{
+       const normal=[1,2,11,4,16,6,3,21,9,10,5,12,13,14,15,7,17,18,19,20,8,22,23,24,25,26,27,28,29,30];
+       this.cfg=C.LEVELS[normal[this.no-1]];
      }
    };
    p.syncWildBerries=function(){
-     if(this.berryMode!=='wild')return;
+     if(!this.jumpLevel)return;
      const blocked=G.blockedCells(this.cell),items=[];
      for(let r=0;r<8;r++)for(let c=0;c<8;c++){
        const it=this.board[r][c];if(!it)continue;
@@ -45,20 +50,18 @@
      const desired=Wild.count(this.no);
      let marked=items.filter(p=>p.it.wild);
      while(marked.length>desired)delete marked.pop().it.wild;
-     // Prefer berries with an available helpful jump so the tutorial is demonstrable.
-     const priority=G.legalMoves(this.board,blocked).filter(m=>m.matches===3&&!this.board[m.a.r][m.a.c].sp&&!this.board[m.b.r][m.b.c].sp).flatMap(m=>[m.a,m.b]);
-     for(const q of [...priority,...items]){
+     Phaser.Utils.Array.Shuffle(items);
+     for(const q of items){
        if(marked.length>=desired)break;
        const it=this.board[q.r]?.[q.c];
        if(it&&!it.sp&&!it.wild&&!blocked.has(G.key(q.r,q.c))){it.wild=true;marked.push({it});}
      }
    };
    p.updateWildHud=function(){
-     if(!this.wildStatus?.active)return;
+     if(!this.freezeButton?.im?.active)return;
      const a=C.read().active,frozen=(a?.id===this.attemptId?a.freezeLeft:0)||0;
      this.wildFrozen=frozen>0;
-     this.wildStatus.setText(frozen?'Заморозка: '+frozen+' ход.':'До прыжка: '+(3-((a?.wildTurn||0)%3)));
-     this.freezeButton.tx.setText(frozen?'Заморожены ❄':this.no===4&&!C.read().wildTutorialUsed?'❄ Попробовать бесплатно':'❄ Заморозить · '+C.FREEZE_PRICE+' монет');
+     this.freezeButton.tx.setText(frozen?'Лёд · '+frozen:this.no===4&&!C.read().wildTutorialUsed?'Проба льда':'Лёд · '+C.FREEZE_PRICE);
      this.freezeButton.im.setAlpha(frozen?.55:1);
    };
    p.hopWildBerry=function(sprite,target){
@@ -91,58 +94,52 @@
      },350,95);box.add([cancel.im,cancel.tx,confirm.im,confirm.tx]);
    };
    p.create=function createWild(){
-     this._wildTurnInProgress=false;this._wildModal=null;this._wildJumpCount=0;this.wildStatus=null;
+     this._wildTurnInProgress=false;this._wildModal=null;this._wildJumpCount=0;this.freezeButton=null;
      if(originalCreate.call(this)===false||!this.board)return false;
      if(this.berryMode==='wild'){
        this.children.list.find(o=>o.texture?.key==='gamebg')?.setTexture('gamebg_wild').setDisplaySize(W,H);
      }
      // One hero only; the old family teaser is not a second character selector.
      this.children.list.filter(o=>o.texture?.key==='royal_family_soon').forEach(o=>o.setVisible(false));
-     if(this.berryMode!=='wild'||this.no<2)return;
+     if(!this.jumpLevel)return;
      this.syncWildBerries();
-     this.wildStatus=label(this,960,MOBILE?1044:952,'',25).setName('wild-countdown');
+
+     if(this.berryMode==='wild'){
      this.freezeButton=button(this,1650,970,'',()=>this.openWildFreeze(),430,100);
      this.freezeButton.tx.setFontSize(23);
      this.freezeButton.im.setName('wild-freeze');
-     this.wildRings=this.add.graphics().setDepth(9).setName('wild-rings');
-     const draw=()=>{
-       const g=this.wildRings;if(!g?.active)return;g.clear();
-       const frozen=this.wildFrozen===true;
-       g.lineStyle(4,frozen?0x9eeeff:0xe3a2ff,.95);
-       for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(this.board[r][c]?.wild){
-         const sp=this.spr[r][c];if(!sp?.active)continue;
-         g.strokeCircle(sp.x,sp.y,39);
-         g.fillStyle(frozen?0xc7f6ff:0xf4c9ff,.95);g.fillCircle(sp.x+30,sp.y-30,6);
-       }
-     };
-     // Frozen state is cached outside the frame loop; no localStorage reads per frame.
-     const drawCached=draw;
-     this.events.on('update',drawCached);
-     this.events.once('shutdown',()=>{this.events.off('update',drawCached);this._wildModal=null;});
-     this.updateWildHud();draw();
-     if(this.no===2)notice(this,'Дикая ягодка в сиреневом ободке помогает каждые 3 хода!');
+     }
+     this.time.addEvent({delay:1400,loop:true,callback:()=>{
+       if(this.busy||this.sel||this.wildFrozen)return;
+       this.board.forEach((row,r)=>row.forEach((it,c)=>{
+         const sprite=this.spr[r][c];
+         if(it?.wild&&sprite?.active)this.tweens.add({targets:sprite,angle:sprite.angle+9,duration:85,yoyo:true,repeat:1});
+       }));
+     }});
+     this.updateWildHud();
+     if(this.no===2)notice(this,'Каждые три хода ягоды прыгают!');
      if(this.no===4&&!C.read().wildTutorialUsed)notice(this,'Попробуйте бесплатную заморозку — кнопка со снежинкой справа.');
    };
    p.endCheck=function(){if(!this._wildTurnInProgress)return originalEnd.call(this);};
    p.swap=async function swapWild(a,b){
      if(this.busy||this._wildModal||this.moves<=0||window.BerriesLifecycle.paused)return;
-     if(this.berryMode!=='wild')return originalSwap.call(this,a,b);
+     if(!this.jumpLevel)return originalSwap.call(this,a,b);
      const before=this.moves,attempt=this.attemptId;
      this._wildTurnInProgress=true;
      try{
        await originalSwap.call(this,a,b);
        if(!this.scene.isActive()||this.attemptId!==attempt)return;
        const spent=this.moves===before-1;
-       if(spent&&this.berryMode==='wild'&&this.no>=2){
+       if(spent){
          this.busy=true;this.hideHint?.();
-         const turn=C.advanceWildTurn(attempt);
+         const turn=this.berryMode==='wild'?C.advanceWildTurn(attempt):{jump:++this.jumpClock%3===0};
          this.syncWildBerries();
          if(turn.jump&&!this.allDone()&&this.moves>0){
            for(let n=0;n<Wild.count(this.no);n++){
              if(!this.scene.isActive()||this.allDone())break;
-             const selection=Wild.chooseJump(this.board,G.blockedCells(this.cell),this.goals);
+             const selection=Wild.chooseJump(this.board,G.blockedCells(this.cell));
              if(!selection)break;
-             this.wildStatus.setText('Ягодка помогает!');
+             this.board[selection.a.r][selection.a.c].wild=true;
              await window.BerriesLifecycle.wait(220);
              if(!this.scene.isActive())return;
              const {a,b}=selection,A=this.spr[a.r][a.c],B=this.spr[b.r][b.c];

@@ -37,6 +37,9 @@ RUNTIME_FILES = [
 ]
 
 ASSET_FILES = [
+    "assets/map/chaos_gate.webp",
+    "assets/map/chaos_cloud.webp",
+    "assets/map/chaos_chest.webp",
     "assets/map/modes/map_wild.webp",
     "assets/backgrounds/background_game_wild.webp",
     "assets/backgrounds/background_game_forest.jpg",

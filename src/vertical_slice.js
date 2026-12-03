@@ -106,6 +106,9 @@ function ensureCoreAssets(scene){
     I('time_panel','assets/ui/panels/panel_time.png');
     I('wood_flat','assets/ui/panels/panel_3.png');
     I('gamebg','assets/backgrounds/background_game_forest.jpg');
+    I('chaos_gate','assets/map/chaos_gate.webp');
+    I('chaos_cloud','assets/map/chaos_cloud.webp');
+    I('chaos_chest','assets/map/chaos_chest.webp');
     I('map_wild','assets/map/modes/map_wild.webp');
     I('gamebg_wild','assets/backgrounds/background_game_wild.webp');
     I('mapbg','assets/map/map_forest_background.jpg');

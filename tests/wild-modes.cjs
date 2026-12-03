@@ -30,7 +30,7 @@ const freshMem={},fresh=create({getItem:k=>freshMem[k]??null,setItem:(k,v)=>fres
 assert.equal(Wild.count(1),0);assert.equal(Wild.count(2),1);assert.equal(Wild.count(4),2);assert.equal(Wild.count(30),5);
 // Seeded random boards, holes, ice/rocks represented by blocked coordinates.
 let seed=12345;const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-let selected=0;
+let selected=0,neutral=0;
 for(let trial=0;trial<180;trial++){
  const board=Array.from({length:6},()=>Array.from({length:6},()=>({id:'abcde'[Math.floor(random()*5)],wild:random()<.5})));
  if(G.tileMatches(board).size)continue;
@@ -41,9 +41,9 @@ for(let trial=0;trial<180;trial++){
  const {a,b}=plan;assert(!blocked.has(G.key(a.r,a.c))&&!blocked.has(G.key(b.r,b.c)));
  assert(board[a.r][a.c].wild||board[b.r][b.c].wild);assert(!board[a.r][a.c].sp&&!board[b.r][b.c].sp);
  const copy=board.map(row=>row.slice());[copy[a.r][a.c],copy[b.r][b.c]]=[copy[b.r][b.c],copy[a.r][a.c]];
- assert(G.tileMatches(copy).size>=3,'every selected jump creates a match');
+ if(!G.tileMatches(copy).size)neutral++;
 }
-assert(selected>0,'exercise actual beneficial plans');
+assert(selected>0 && neutral>0,'jumps include neutral exchanges');
 // Public previews share the GitHub Pages origin: copy, never rewrite the live save.
 const vm=require('node:vm'),fs=require('node:fs');
 const isolated={[KEY]:JSON.stringify(old)},original=isolated[KEY];
