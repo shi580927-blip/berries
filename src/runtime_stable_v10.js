@@ -1125,10 +1125,11 @@ function install(){
         const topLevelPanel=fit(this.add.image(1560,76,'map_level_panel'),470,150).setDepth(40);
         const footerStyle={fontFamily:FONT,fontStyle:'bold',color:'#fff4cf',align:'center',stroke:'#67371d',strokeThickness:4};
         const levelNumber=this.add.text(topLevelPanel.x-.32*topLevelPanel.displayWidth,topLevelPanel.y,'',{fontFamily:FONT,fontStyle:'bold',color:'#6b3218',align:'center',fontSize:'34px',stroke:'#fff1b8',strokeThickness:3}).setOrigin(.5).setDepth(41);
-        const extra=this.add.text(topLevelPanel.x+.13*topLevelPanel.displayWidth,topLevelPanel.y,'Уровни',{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
+        const extra=this.add.text(topLevelPanel.x+.13*topLevelPanel.displayWidth,topLevelPanel.y,'Уровень',{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
         levelNumber.y+=levelNumber.height*.4;
         extra.y+=extra.height*.4;
-        fit(this.add.image(1320,90,'chaos_gate'),105,95).setFlipX(chaos).setDepth(43).setInteractive({useHandCursor:true}).on('pointerdown',switchMap);
+        const gate=fit(this.add.image(1275,96,'chaos_gate'),MOBILE_LAYOUT?196:150, MOBILE_LAYOUT?155:118).setFlipX(chaos).setDepth(43);
+        this.add.zone(gate.x,gate.y,Math.max(150,gate.displayWidth),Math.max(136,gate.displayHeight)).setDepth(44).setInteractive({useHandCursor:true}).on('pointerdown',switchMap);
         const royalShop=fit(this.add.image(250,1006,'panel_king_shop'),520,140).setDepth(40).setInteractive({useHandCursor:true});
         royalShop.on('pointerdown',()=>this.openPaidShop());
         const mapLivesPanel=fit(this.add.image(710,1006,'plives'),420,126).setDepth(40);
@@ -1209,11 +1210,12 @@ function install(){
         const portals=chaos?[2,5,8,12,16,20,24,28]:[2,7,12,17,22,27];
         const unlockedPortal=portals.filter(n=>done.has(n));
         for(const n of unlockedPortal){
-          const q=layout[n-1];
-          const cloud=fit(this.add.image(q.x+30,q.y-41,'chaos_cloud'),68,53).setDepth(9).setInteractive({useHandCursor:true});
+          const node=nodes[n-1];
+          const diameter=node.list[0].displayWidth*node.scaleX;
+          const cloud=this.add.image(node.x,node.y,'chaos_cloud').setDisplaySize(diameter*1.72,diameter*1.42).setDepth(4.5).setInteractive({useHandCursor:true});
           cloud.on('pointerdown',switchMap);
           if(n===Math.max(...done)){
-            this.tweens.add({targets:cloud,alpha:{from:0,to:1},scale:{from:.45,to:1},duration:600,ease:'Back.out'});
+            this.tweens.add({targets:cloud,alpha:{from:0,to:1},scaleX:{from:cloud.scaleX*.75,to:cloud.scaleX},scaleY:{from:cloud.scaleY*.75,to:cloud.scaleY},duration:600,ease:'Back.out'});
           }
         }
         const nextChest=Campaign.CHESTS[save.mode].find(n=>!save.trailChests.includes(save.mode+':'+n));
@@ -1223,11 +1225,24 @@ function install(){
           const [x,y]=sites[n];
           const chest=fit(this.add.image(x,y,'chaos_chest'),104,90).setDepth(8).setInteractive({useHandCursor:true});
           const caption=this.add.text(x,y+47,ready?'Открыть':'Ур. '+n,{fontFamily:FONT,fontSize:'20px',color:'#fff4cf',stroke:'#492c20',strokeThickness:4}).setOrigin(.5).setDepth(9);
+          const float=ready?this.tweens.add({targets:chest,y:y-9,duration:820,yoyo:true,repeat:-1,ease:'Sine.inOut'}):null;
           chest.on('pointerdown',()=>{
             const gift=Campaign.claimTrailChest(n);
             if(!gift.ok)return;
             chest.disableInteractive();caption.setText('+'+gift.coins+' монет');
-            this.updateHud();this.fx?.reward?.();this.time.delayedCall(850,()=>this.scene.restart());
+            float?.stop();
+            this.updateHud();this.fx?.reward?.();
+            this.tweens.add({targets:chest,y:y-35,scaleX:chest.scaleX*1.18,scaleY:chest.scaleY*1.18,duration:180,ease:'Back.out',onComplete:()=>{
+              chest.setVisible(false);
+              for(let i=0;i<9;i++){
+                const angle=(i-4)*.32;
+                const coin=fit(this.add.image(x,y-35,'ui_coin'),42,42).setDepth(32);
+                this.tweens.add({targets:coin,x:x+105*Math.sin(angle),y:y-55-104*Math.cos(angle),duration:280,ease:'Quad.out',onComplete:()=>{
+                  this.tweens.add({targets:coin,x:250,y:72,alpha:.15,delay:24*i,duration:510,ease:'Cubic.in',onComplete:()=>coin.destroy()});
+                }});
+              }
+            }});
+            this.time.delayedCall(1350,()=>this.scene.restart());
           });
         }
       }
