@@ -26,6 +26,9 @@ RUNTIME_FILES = [
     "src/i18n/manager.js",
     "src/i18n/ru.js",
     "src/campaign.js",
+    "src/gameplay_cycle_3_core.js",
+    "src/wild_berries_core.js",
+    "src/wild_berries_runtime.js",
     "src/optimized-images.js",
     "src/vertical_slice.js",
     "src/runtime_stable_v10.js",
@@ -34,6 +37,8 @@ RUNTIME_FILES = [
 ]
 
 ASSET_FILES = [
+    "assets/map/modes/map_wild.webp",
+    "assets/backgrounds/background_game_wild.webp",
     "assets/backgrounds/background_game_forest.jpg",
     "assets/backgrounds/background_title_forest.jpg",
     "assets/map/map_forest_background.jpg",

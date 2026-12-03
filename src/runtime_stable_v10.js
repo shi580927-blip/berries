@@ -389,7 +389,7 @@ function install(){
       return {icon,hit};
     };
     fit(this.add.image(960,73,'plevel'),610,140).setDepth(18);
-    label(960,70,window.BerriesI18n.t('hud.level',{level:this.no}),42);
+    label(960,70,this.berryMode==='wild'?'Хаос · '+this.no:window.BerriesI18n.t('hud.level',{level:this.no}),42);
     let save=Campaign.read();
     const coinPanel=fit(this.add.image(300,77,'pcoins'),380,104).setDepth(18).setInteractive({useHandCursor:true});
     this.coinText=label(310,77,String(save.coins||0),32,'#57301d');
@@ -437,7 +437,7 @@ function install(){
           if(!bus)return;bus.muted=!bus.muted;
           if(bus===this.music){
             if(bus.muted)bus.stop();
-            else bus.play(this.no>=21?'music_gameplay_magic':'music_gameplay_calm');
+            else bus.play(this.berryMode==='wild'?'music_gameplay_magic':'music_gameplay_calm');
           }
           update();
         });
@@ -1067,7 +1067,9 @@ function install(){
     mapProto.create=function createMapWithEditor(){
       this.music=new window.BerriesMusicBus(this);
       window.__berriesGameplayShouldRun=false;window.BerriesPlatform?.gameplayStop?.();
-      this.add.image(W/2,H/2,'mapbg').setDisplaySize(W,H);
+      const chaos=Campaign.read().mode==='wild';
+      const switchMap=()=>{if(Campaign.setMode(chaos?'calm':'wild'))this.scene.restart();};
+      this.add.image(W/2,H/2,chaos?'map_wild':'mapbg').setDisplaySize(W,H);
       fit(this.add.image(W/2,100,'map_header_levels'),560,175).setDepth(8);
 
       const topCoinPanel=fit(this.add.image(250,72,'pcoins'),400,108).setDepth(40).setInteractive({useHandCursor:true});
@@ -1123,9 +1125,10 @@ function install(){
         const topLevelPanel=fit(this.add.image(1560,76,'map_level_panel'),470,150).setDepth(40);
         const footerStyle={fontFamily:FONT,fontStyle:'bold',color:'#fff4cf',align:'center',stroke:'#67371d',strokeThickness:4};
         const levelNumber=this.add.text(topLevelPanel.x-.32*topLevelPanel.displayWidth,topLevelPanel.y,'',{fontFamily:FONT,fontStyle:'bold',color:'#6b3218',align:'center',fontSize:'34px',stroke:'#fff1b8',strokeThickness:3}).setOrigin(.5).setDepth(41);
-        const extra=this.add.text(topLevelPanel.x+.13*topLevelPanel.displayWidth,topLevelPanel.y,window.BerriesI18n.t('hud.levelLabel'),{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
+        const extra=this.add.text(topLevelPanel.x+.13*topLevelPanel.displayWidth,topLevelPanel.y,(chaos?'← Уровни':'Хаос →'),{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
         levelNumber.y+=levelNumber.height*.4;
         extra.y+=extra.height*.4;
+        topLevelPanel.setInteractive({useHandCursor:true}).on('pointerdown',switchMap);
         const royalShop=fit(this.add.image(250,1006,'panel_king_shop'),520,140).setDepth(40).setInteractive({useHandCursor:true});
         royalShop.on('pointerdown',()=>this.openPaidShop());
         const mapLivesPanel=fit(this.add.image(710,1006,'plives'),420,126).setDepth(40);
@@ -1201,6 +1204,37 @@ function install(){
         }
       });
 
+      if(!editor){
+        // Keep all thirty original buttons usable. Landmarks occupy open map space.
+        const portals=chaos?[2,5,8,12,16,20,24,28]:[2,7,12,17,22,27];
+        const unlockedPortal=portals.filter(n=>done.has(n));
+        for(const n of unlockedPortal){
+          const q=layout[n-1];
+          const cloud=this.add.text(q.x,q.y-48,'☁',{fontFamily:FONT,fontSize:'46px',
+            color:chaos?'#c5f8ee':'#e5cfff',stroke:'#674579',strokeThickness:5})
+            .setOrigin(.5).setDepth(9).setInteractive({useHandCursor:true});
+          cloud.on('pointerdown',switchMap);
+          if(n===Math.max(...done)){
+            this.tweens.add({targets:cloud,alpha:{from:0,to:1},scale:{from:.45,to:1},duration:600,ease:'Back.out'});
+          }
+        }
+        const chestPlaces=[[115,690],[560,280],[925,750],[1420,460],[1170,865],[1790,205],
+          [295,555],[640,705],[900,390],[1420,825],[1550,180],[1050,880]];
+        Campaign.CHESTS[save.mode].forEach((n,i)=>{
+          const claimed=save.trailChests.includes(save.mode+':'+n),ready=done.has(n);
+          const [x,y]=chestPlaces[i];
+          const chest=fit(this.add.image(x,y,claimed?'daily_chest_base':'daily_chest_closed'),87,78)
+            .setDepth(8).setAlpha(ready?1:.72).setInteractive({useHandCursor:true});
+          const caption=this.add.text(x,y+36,claimed?'✓':ready?'Открыть':'После '+n,
+            {fontFamily:FONT,fontSize:'19px',color:'#fff4cf',stroke:'#492c20',strokeThickness:4}).setOrigin(.5).setDepth(9);
+          chest.on('pointerdown',()=>{
+            const gift=Campaign.claimTrailChest(n);
+            if(!gift.ok)return;
+            chest.setTexture('daily_chest_base');caption.setText('+'+gift.coins+' монет');
+            this.updateHud();this.fx?.reward?.();
+          });
+        });
+      }
       const king=fit(this.add.image(1715,790,'king_point'),265,265).setDepth(4);
       this.tweens.add({targets:king,y:778,angle:{from:-1.5,to:1.5},duration:1350,yoyo:true,repeat:-1,ease:'Sine.inOut'});
 

@@ -106,6 +106,8 @@ function ensureCoreAssets(scene){
     I('time_panel','assets/ui/panels/panel_time.png');
     I('wood_flat','assets/ui/panels/panel_3.png');
     I('gamebg','assets/backgrounds/background_game_forest.jpg');
+    I('map_wild','assets/map/modes/map_wild.webp');
+    I('gamebg_wild','assets/backgrounds/background_game_wild.webp');
     I('mapbg','assets/map/map_forest_background.jpg');
     I('plevel','assets/ui/panels/panel_level_title.png');
     I('pgoals','assets/ui/panels/panel_goals.png');
@@ -305,7 +307,7 @@ try{this._muted=localStorage.getItem('berries_music_muted')==='1'}catch{this._mu
 this.onVisibility=()=>this.applyPause();
 document.addEventListener('visibilitychange',this.onVisibility);
 scene.events.once('shutdown',()=>{this.closed=true;this.stop();document.removeEventListener('visibilitychange',this.onVisibility)});
-this.play(scene.sys.settings.key==='Play'?(scene.no>=21?'music_gameplay_magic':'music_gameplay_calm'):'music_menu');
+this.play(scene.sys.settings.key==='Play'?(scene.berryMode==='wild'?'music_gameplay_magic':'music_gameplay_calm'):'music_menu');
 window.__berriesPauseAudio=v=>window.BerriesLifecycle.set("legacy-audio",v);
 window.BerriesLifecycle.register(scene);
 }
