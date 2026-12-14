@@ -386,6 +386,20 @@ if(this.paused||window.BerriesLifecycle.paused||document.hidden)sound.pause();el
 }
 pause(v){this.paused=!!v;this.applyPause()}
 }
+function chestSparkles(scene,container,best=false,bold=false){
+  const glow=scene.add.circle(0,10,best?155:130,0xffd96a,best ? .13 : .09).setDepth(1);
+  const glow2=scene.add.circle(0,10,best?105:88,0xfff1ad,best ? .15 : .11).setDepth(1);
+  container.add([glow,glow2]);
+  scene.tweens.add({targets:[glow,glow2],scale:{from:.78,to:1.18},alpha:{from:.05,to:best ? .20 : .14},duration:780,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+  for(let i=0;i<(best?14:10);i++){
+    const a=(i/(best?14:10))*Math.PI*2,rad=115+(i%3)*28;
+    const size=(i%4===0?8:5)*(bold?2.45:1);
+    const star=scene.add.rectangle(Math.cos(a)*rad,Math.sin(a)*rad*.65-8,size,size,0xffdf7a,.9).setAngle(45).setDepth(6);
+    container.add(star);
+    scene.tweens.add({targets:star,y:star.y-32-(i%3)*12,alpha:{from:.15,to:1},scale:{from:.45,to:1.25},duration:540+(i%5)*110,delay:(i%6)*55,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+  }
+}
+window.BerriesChestEffects=Object.freeze({sparkles:chestSparkles, sound:scene=>new Sfx(scene)});
 window.BerriesMusicBus=MusicBus;
 
 class AssetCache extends Phaser.Scene{
@@ -583,18 +597,7 @@ class Title extends Phaser.Scene{
       this.scene.start('Map');
     };
 
-    const addCodeSparkles=(container,best=false)=>{
-      const glow=this.add.circle(0,10,best?155:130,0xffd96a,best ? .13 : .09).setDepth(1);
-      const glow2=this.add.circle(0,10,best?105:88,0xfff1ad,best ? .15 : .11).setDepth(1);
-      container.add([glow,glow2]);
-      this.tweens.add({targets:[glow,glow2],scale:{from:.78,to:1.18},alpha:{from:.05,to:best ? .20 : .14},duration:780,yoyo:true,repeat:-1,ease:'Sine.inOut'});
-      for(let i=0;i<(best?14:10);i++){
-        const a=(i/(best?14:10))*Math.PI*2,rad=115+(i%3)*28;
-        const star=this.add.rectangle(Math.cos(a)*rad,Math.sin(a)*rad*.65-8,i%4===0?8:5,i%4===0?8:5,0xffdf7a,.9).setAngle(45).setDepth(6);
-        container.add(star);
-        this.tweens.add({targets:star,y:star.y-32-(i%3)*12,alpha:{from:.15,to:1},scale:{from:.45,to:1.25},duration:540+(i%5)*110,delay:(i%6)*55,yoyo:true,repeat:-1,ease:'Sine.inOut'});
-      }
-    };
+
 
     const addRewardRow=(x,y,key,value)=>{
       const icon=fit(this.add.image(x-72,y,key),76,76).setDepth(86);
@@ -645,7 +648,7 @@ class Title extends Phaser.Scene{
           targets:c,x:chosenX,y:chosenY,scale:1.03,duration:230,ease:'Sine.inOut',
           onComplete:()=>{
             closed.destroy();
-            addCodeSparkles(c,!!result.best);
+            chestSparkles(this,c,!!result.best);
             const base=fit(this.add.image(0,12,'daily_chest_base'),285,285).setDepth(3);
             const lid=fit(this.add.image(0,-2,'daily_chest_lid'),285,285).setDepth(5);
             c.add([base,lid]);

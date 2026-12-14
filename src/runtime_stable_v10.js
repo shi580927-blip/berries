@@ -1066,6 +1066,7 @@ function install(){
     };
     mapProto.create=function createMapWithEditor(){
       this.music=new window.BerriesMusicBus(this);
+      this._trailChestSfx=null;
       window.__berriesGameplayShouldRun=false;window.BerriesPlatform?.gameplayStop?.();
       const chaos=Campaign.read().mode==='wild';
       const switchMap=()=>{if(Campaign.setMode(chaos?'calm':'wild'))this.scene.restart();};
@@ -1218,31 +1219,65 @@ function install(){
             this.tweens.add({targets:cloud,alpha:{from:0,to:1},scaleX:{from:cloud.scaleX*.75,to:cloud.scaleX},scaleY:{from:cloud.scaleY*.75,to:cloud.scaleY},duration:600,ease:'Back.out'});
           }
         }
-        const nextChest=Campaign.CHESTS[save.mode].find(n=>!save.trailChests.includes(save.mode+':'+n));
+        const unclaimed=Campaign.CHESTS[save.mode].filter(n=>!save.trailChests.includes(save.mode+':'+n));
+        // A locked earlier stop must not hide a different chest that is ready to claim.
+        const nextChest=unclaimed.find(n=>done.has(n))??unclaimed[0];
         if(nextChest){
           const n=nextChest,ready=done.has(n);
           const sites={3:[625,785],5:[945,884],8:[430,335],10:[560,488],13:[900,465],15:[1100,700],18:[1570,430],20:[1080,190],23:[930,320],25:[1350,853],28:[1610,525],30:[1760,345]};
           const [x,y]=sites[n];
-          const chest=fit(this.add.image(x,y,'chaos_chest'),104,90).setDepth(8).setInteractive({useHandCursor:true});
-          const caption=this.add.text(x,y+47,ready?'Открыть':'Ур. '+n,{fontFamily:FONT,fontSize:'20px',color:'#fff4cf',stroke:'#492c20',strokeThickness:4}).setOrigin(.5).setDepth(9);
-          const float=ready?this.tweens.add({targets:chest,y:y-9,duration:820,yoyo:true,repeat:-1,ease:'Sine.inOut'}):null;
-          chest.on('pointerdown',()=>{
+          const chest=fit(this.add.image(x,y,'chaos_chest'),132,120).setDepth(8);
+          const badge=this.add.text(x,y+64,ready?'Открыть':'После уровня '+n,{
+            fontFamily:FONT,fontSize:'36px',fontStyle:'bold',color:ready?'#ffe481':'#fff4cf',
+            backgroundColor:'#352017',padding:{x:14,y:7}
+          }).setOrigin(.5).setDepth(9);
+          const hit=this.add.zone(x,y+20,164,156).setDepth(10).setInteractive({useHandCursor:true});
+          const glow=ready?this.add.circle(x,y,66,0xffd770,.08).setStrokeStyle(5,0xffdf8d,.78).setDepth(7):null;
+          const pulse=glow?this.tweens.add({targets:glow,scale:{from:.88,to:1.13},alpha:{from:.65,to:1},duration:850,yoyo:true,repeat:-1,ease:'Sine.inOut'}):null;
+          let lockedTip;
+          hit.on('pointerdown',()=>{
+            if(!ready){
+              badge.setText('Пройдите уровень '+n);
+              lockedTip?.remove();
+              lockedTip=this.time.delayedCall(1550,()=>badge.setText('После уровня '+n));
+              return;
+            }
             const gift=Campaign.claimTrailChest(n);
             if(!gift.ok)return;
-            chest.disableInteractive();caption.setText('+'+gift.coins+' монет');
-            float?.stop();
-            this.updateHud();this.fx?.reward?.();
-            this.tweens.add({targets:chest,y:y-35,scaleX:chest.scaleX*1.18,scaleY:chest.scaleY*1.18,duration:180,ease:'Back.out',onComplete:()=>{
-              chest.setVisible(false);
-              for(let i=0;i<9;i++){
-                const angle=(i-4)*.32;
-                const coin=fit(this.add.image(x,y-35,'ui_coin'),42,42).setDepth(32);
-                this.tweens.add({targets:coin,x:x+105*Math.sin(angle),y:y-55-104*Math.cos(angle),duration:280,ease:'Quad.out',onComplete:()=>{
-                  this.tweens.add({targets:coin,x:250,y:72,alpha:.15,delay:24*i,duration:510,ease:'Cubic.in',onComplete:()=>coin.destroy()});
-                }});
-              }
-            }});
-            this.time.delayedCall(1350,()=>this.scene.restart());
+            hit.disableInteractive();pulse?.stop();glow?.destroy();
+            chest.setVisible(false);badge.setVisible(false);
+            this.updateHud();
+            window.BerriesPlatform?.flushProgress?.();
+
+            // Reuse the daily reward's lid, gold sparkles and sound; keep the result until dismissed.
+            const box=this.add.container(W/2,H/2).setDepth(100);
+            const shade=this.add.rectangle(0,0,W,H,0x101812,.78).setInteractive();
+            shade.on('pointerdown',(_p,_x,_y,event)=>event?.stopPropagation());
+            const card=this.add.graphics();
+            card.fillStyle(0x301b23,1).fillRoundedRect(-450,-388,900,776,62);
+            card.lineStyle(7,0xf3be65,.93).strokeRoundedRect(-450,-388,900,776,62);
+            const label=(yy,words,size,color)=>this.add.text(0,yy,words,{
+              fontFamily:FONT,fontSize:size+'px',fontStyle:'bold',color,stroke:'#261719',strokeThickness:5
+            }).setOrigin(.5);
+            box.add([shade,card,label(-290,'Сундук открыт',62,'#fff0c8')]);
+            const art=this.add.container(0,-50);
+            const sparkleLayer=this.add.container(0,-44).setScale(1.44);
+            box.add([sparkleLayer,art]);
+            window.BerriesChestEffects.sparkles(this,sparkleLayer,true,true);
+            const base=fit(this.add.image(0,12,'daily_chest_base'),364,364);
+            const lid=fit(this.add.image(0,-2,'daily_chest_lid'),364,364);
+            art.add([base,lid]);
+            this.tweens.add({targets:lid,y:-96,angle:-8,duration:390,ease:'Back.out'});
+            this.tweens.add({targets:art,scale:1.06,duration:190,yoyo:true,ease:'Sine.inOut'});
+            if(!this._trailChestSfx)this._trailChestSfx=window.BerriesChestEffects.sound(this);
+            this._trailChestSfx.chestOpen();
+            const amount=label(151,'+'+gift.coins,112,'#ffe184');
+            const coin=fit(this.add.image(180,151,'ui_coin'),79,79);
+            box.add([amount,coin]);
+            const button=this.add.rectangle(0,278,410,96,0x865127).setStrokeStyle(4,0xffd26f).setInteractive({useHandCursor:true});
+            const close=()=>this.scene.restart();
+            button.once('pointerdown',close);
+            box.add([button,label(279,'К карте',47,'#fff2cb')]);
           });
         }
       }
