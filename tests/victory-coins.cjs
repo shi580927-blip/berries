@@ -1,30 +1,49 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const code=fs.readFileSync('src/runtime_stable_v10.js','utf8');
 assert.ok(!code.includes('victoryCoinBurst'));
-function compile(name,endMarker){const a=code.indexOf('p.'+name+'='),b=code.indexOf(endMarker,a);return new Function('window','W','H','FONT','return '+code.slice(a+('p.'+name+'=').length,b).trim().replace(/;$/,''))({BerriesI18n:{t:k=>k}},1920,1080,'Arial')}
-const nodes=[],tweens=[];
-const node=kind=>{const n={kind,angle:0,x:960,y:540,setPosition(x,y){this.x=x;this.y=y;return this},setOrigin(){return this},setDepth(){return this},setAlpha(a){this.alpha=a;return this},setAngle(a){this.angle=a;return this},setScale(){return this},setTint(){return this}};nodes.push(n);return n};
-const scene={add:{text:(x,y,text)=>Object.assign(node('text'),{x,y,text}),star:()=>node('star'),rectangle:()=>node('confetti')},fxTween:(n,c)=>tweens.push({n,c}),fxBits(){}};
-scene.comboArcWord=compile('comboArcWord','\n  p.comboCelebration');
-compile('comboCelebration','\n  const baseClearCells').call(scene,5);
-assert.equal(nodes.filter(n=>n.kind==='confetti').length,180);
-assert.equal(nodes.filter(n=>n.kind==='star').length,53);
-const labels=nodes.filter(n=>n.kind==='text');
-assert.ok(labels.every(n=>n.alpha>=.42&&n.alpha<=.55));
-const words=tweens.filter(({n})=>n.kind==='text');
-assert.ok(words.every(({c})=>c.duration<=2320&&c.alpha.ease==='Linear'&&!('x' in c)&&!c.onUpdate));
-assert.ok(tweens.filter(({n})=>n.kind!=='text').every(({c})=>c.duration<=2550&&c.alpha.ease==='Expo.in'));
-const first=labels.filter(n=>n.text.startsWith('combo.')).map(n=>({text:n.text,x:n.x,y:n.y}));
-const before=nodes.length;
-compile('comboCelebration','\n  const baseClearCells').call(scene,5);
-const second=nodes.slice(before).filter(n=>n.kind==='text'&&n.text.startsWith('combo.'));
-assert.equal(first.length,4);assert.equal(second.length,4);
-second.forEach(n=>{const old=first.find(p=>p.text===n.text);assert.ok(old);assert.ok(n.x!==old.x||n.y!==old.y)});
-assert.equal(new Set(second.map(n=>n.x+','+n.y)).size,4);
 assert.match(code,/fxAllow\('combo-vfx',220\)/);
 assert.ok(!code.includes('comboMixProgress'));
-console.log('PASS: new combo changes word spawn slots; no flights; soft fading text; 180 confetti and 53 stars unchanged');
-
-for(let run=0;run<30;run++)compile('comboCelebration','\n  const baseClearCells').call(scene,5);
-assert.ok(tweens.every(({c})=>(c.delay||0)+c.duration<=2550));
-console.log('PASS: all combo words and particles end within 2550ms');
+function compile(reduced,bx,cell){
+  const a=code.indexOf('p.comboCelebration=')+'p.comboCelebration='.length;
+  const b=code.indexOf('\n  const baseClearCells',a);
+  return new Function('window','Phaser','W','H','FONT','BX','C','CELL','return '+code.slice(a,b).trim().replace(/;$/,''))(
+    {matchMedia:()=>({matches:reduced}),BerriesI18n:{t:k=>k}}, {Math:{Clamp:(v,min,max)=>Math.min(max,Math.max(min,v))}},
+    1920,1080,'Arial',bx,8,cell
+  );
+}
+function mock(){
+  const nodes=[],tweens=[],killed=[];
+  const node=(kind,x,y)=>{
+    const n={kind,x,y,active:true,width:240,setOrigin(){return this},setDepth(){return this},setAngle(a){this.angle=a;return this},
+      setScale(){return this},fillStyle(){return this},fillRoundedRect(){return this},lineStyle(){return this},strokeRoundedRect(){return this},lineBetween(){return this},
+      add(list){this.list=list;return this},destroy(){this.active=false}
+    };nodes.push(n);return n;
+  };
+  const scene={add:{container:(...args)=>node('badge',...args),graphics:()=>node('frame'),
+    text:(x,y,text)=>Object.assign(node('text',x,y),{text}),star:(x,y)=>node('star',x,y),rectangle:(x,y)=>node('confetti',x,y)},
+    tweens:{killTweensOf:n=>killed.push(n)},fxTween:(n,c)=>tweens.push({n,c})};
+  return {nodes,tweens,killed,scene};
+}
+for(const [bx,cell] of [[576,96],[520,110]]){
+  const {nodes,tweens,killed,scene}=mock(),fn=compile(false,bx,cell);
+  fn.call(scene,2);const first=scene._comboBadge;
+  assert.equal(first.list[2].text,'×2');
+  fn.call(scene,4);
+  assert.deepEqual(killed,[first]);assert.equal(first.active,false);
+  assert.equal(nodes.filter(n=>n.kind==='badge'&&n.active).length,1);
+  assert.equal(scene._comboBadge.list[2].text,'×4');
+  const bits=tweens.filter(({n})=>['star','confetti'].includes(n.kind));
+  assert.equal(bits.length,32+44);assert.ok(bits.some(({n})=>n.kind==='star'));
+  for(const {n,c} of bits){assert.ok(n.x<bx&&c.x<bx||n.x>bx+8*cell&&c.x>bx+8*cell)}
+  assert.ok(scene._comboBadge.x+239<bx,'badge outside playable board');
+  for(const {c} of tweens){
+    assert.ok(c.duration<=2550);
+    if(c.alpha?.duration)assert.ok((c.alpha.delay||0)+c.alpha.duration<=2550);
+  }
+}
+const reduced=mock();
+compile(true,576,96).call(reduced.scene,3);
+assert.equal(reduced.tweens.length,1);
+assert.equal(reduced.scene._comboBadge.list[2].text,'×3');
+assert.equal(reduced.tweens[0].c.duration,2550);
+console.log('PASS: one updated combo badge, visible stars and confetti off-board, 2550 ms cap and reduced-motion mode');
