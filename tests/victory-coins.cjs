@@ -3,11 +3,11 @@ const code=fs.readFileSync('src/runtime_stable_v10.js','utf8');
 assert.ok(!code.includes('victoryCoinBurst'));
 assert.match(code,/fxAllow\('combo-vfx',220\)/);
 assert.ok(!code.includes('comboMixProgress'));
-function compile(reduced,bx,cell){
+function compile(reduced,bx,cell,button){
   const a=code.indexOf('p.comboCelebration=')+'p.comboCelebration='.length;
   const b=code.indexOf('\n  const baseClearCells',a);
   return new Function('window','Phaser','W','H','FONT','BX','C','CELL','return '+code.slice(a,b).trim().replace(/;$/,''))(
-    {matchMedia:()=>({matches:reduced}),BerriesI18n:{t:k=>k}}, {Math:{Clamp:(v,min,max)=>Math.min(max,Math.max(min,v))}},
+    {matchMedia:()=>({matches:reduced}),BerriesI18n:{t:k=>k},document:button?{getElementById:()=>({getBoundingClientRect:()=>button})}:undefined}, {Math:{Clamp:(v,min,max)=>Math.min(max,Math.max(min,v))}},
     1920,1080,'Arial',bx,8,cell
   );
 }
@@ -47,3 +47,18 @@ assert.equal(reduced.tweens.length,1);
 assert.equal(reduced.scene._comboBadge.list[2].text,'×3');
 assert.equal(reduced.tweens[0].c.duration,2550);
 console.log('PASS: one updated combo badge, visible stars and confetti off-board, 2550 ms cap and reduced-motion mode');
+
+// Real fullscreen control is 42 CSS px, bottom-left with 8 px insets.
+for(const [width,bx] of [[682,576],[568,520],[480,520]]){
+  const game=mock(),height=width*1080/1920;
+  const canvas={left:0,top:0,width,height};
+  const button={left:8,right:50,top:height-50,bottom:height-8,width:42,height:42};
+  game.scene.sys={game:{canvas:{getBoundingClientRect:()=>canvas}}};
+  compile(false,bx,(1920-2*bx)/8,button).call(game.scene,4);
+  const badge=game.scene._comboBadge,t=game.tweens[0].c;
+  assert.ok(t.scale.value>=.64);
+  const left=(badge.x-239*t.scale.value)*width/1920;
+  const bottom=(badge.y+76*t.scale.value)*height/1080;
+  assert.ok(left>=button.right+5||bottom<button.top,'badge clears the fullscreen button at '+width+' CSS px');
+}
+console.log('PASS: combo badge avoids the HTML fullscreen button at three landscape widths');

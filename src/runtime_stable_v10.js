@@ -783,7 +783,25 @@ function install(){
   // Refresh it on a longer cascade instead of stacking translucent words.
   p.comboCelebration=function(chain){
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const x=270,y=995,strong=chain>=4;
+    let x=270,y=995,fitScale=1;
+    const strong=chain>=4;
+    // The web fullscreen button is above the canvas. Reserve its real visible footprint.
+    const button=window.document?.getElementById('web-fullscreen-toggle')?.getBoundingClientRect();
+    const canvas=this.sys?.game?.canvas?.getBoundingClientRect();
+    if(button?.width>0&&button.height>0&&canvas?.width>0&&canvas.height>0){
+      const sx=canvas.width/W,sy=canvas.height/H,half=245;
+      const left=(button.left-canvas.left)/sx,right=(button.right+6-canvas.left)/sx;
+      const top=(button.top-canvas.top)/sy,bottom=(button.bottom-canvas.top)/sy;
+      if(left<x+half&&right>x-half&&top<y+80&&bottom>y-74){
+        const edge=Math.max(x-half,right),room=BX-10-edge;
+        if(room>=2*half*.64){
+          fitScale=Math.min(1,room/(2*half));
+          x=edge+half*fitScale;
+        }else{
+          y=Math.max(200,top-88);
+        }
+      }
+    }
     const gold=strong?0xffd66c:0xffe6a1;
     const palette=[gold,0xff85ad,0x93f7cb,0xfff6df,0xbda2ff];
     if(this._comboBadge?.active){
@@ -810,10 +828,11 @@ function install(){
     }).setOrigin(.5);
     if(number.width>139)number.setScale(139/number.width);
     badge.add([frame,word,number]);
+    badge.setScale(fitScale);
     if(reduced){this.fxTween(badge,{alpha:1,duration:2550});return}
-    badge.setScale(.91);
+    badge.setScale(fitScale*.91);
     this.fxTween(badge,{
-      scale:{value:1,duration:245,ease:'Back.out'},
+      scale:{value:fitScale,duration:245,ease:'Back.out'},
       alpha:{value:0,delay:2170,duration:380,ease:'Sine.in'},
       duration:2550
     });
