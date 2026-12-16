@@ -29,6 +29,19 @@ function lifeTimer(scene,panel,text){
     }else if(fullSince===null){panel.setVisible(false);text.setVisible(false)}
   };
 }
+// Keep the chest art and its caption away from level and portal hit areas.
+function trailChestPosition(preferred,captionWidth,obstacles){
+  const half=Math.max(82,captionWidth/2)+6;
+  const clear=(x,y)=>x-half>12&&x+half<W-12&&y>=205&&y<=840&&
+    obstacles.every(o=>x+half<o.x-o.hw||x-half>o.x+o.hw||y+98<o.y-o.hh||y-62>o.y+o.hh);
+  if(clear(...preferred))return preferred;
+  let best=null,dist=Infinity;
+  for(let y=205;y<=840;y+=12)for(let x=Math.ceil(half+13);x<W-half-12;x+=12){
+    const d=(x-preferred[0])**2+(y-preferred[1])**2;
+    if(d<dist&&clear(x,y)){best=[x,y];dist=d}
+  }
+  return best??preferred;
+}
 function outsideClose(scene,box,x,y,close){
   const blocker=scene.add.zone(W/2-x,H/2-y,W,H).setInteractive();
   blocker.on('pointerdown',(p,lx,ly,event)=>{event?.stopPropagation();close()});
@@ -1215,10 +1228,12 @@ function install(){
         // Keep all thirty original buttons usable. Landmarks occupy open map space.
         const portals=chaos?[2,5,8,12,16,20,24,28]:[2,7,12,17,22,27];
         const unlockedPortal=portals.filter(n=>done.has(n));
+        const portalBounds=[];
         for(const n of unlockedPortal){
           const node=nodes[n-1];
           const diameter=node.list[0].displayWidth*node.scaleX;
           const cloud=this.add.image(node.x,node.y,'chaos_cloud').setDisplaySize(diameter*1.72,diameter*1.42).setDepth(4.5).setInteractive({useHandCursor:true});
+          portalBounds.push({x:node.x,y:node.y,hw:cloud.displayWidth/2,hh:cloud.displayHeight/2});
           cloud.on('pointerdown',switchMap);
           if(n===Math.max(...done)){
             this.tweens.add({targets:cloud,alpha:{from:0,to:1},scaleX:{from:cloud.scaleX*.75,to:cloud.scaleX},scaleY:{from:cloud.scaleY*.75,to:cloud.scaleY},duration:600,ease:'Back.out'});
@@ -1230,26 +1245,34 @@ function install(){
         if(nextChest){
           const n=nextChest,ready=done.has(n);
           const sites={3:[625,785],5:[945,884],8:[430,335],10:[560,488],13:[900,465],15:[1100,700],18:[1570,430],20:[1080,190],23:[930,320],25:[1350,853],28:[1610,525],30:[1760,345]};
-          const [x,y]=sites[n];
-          const chest=fit(this.add.image(x,y,'chaos_chest'),132,120).setDepth(8);
-          const badge=this.add.text(x,y+64,ready?'Открыть':'После уровня '+n,{
+          const resting=ready?'Открыть':'После уровня '+n, tip='Пройдите уровень '+n;
+          const badge=this.add.text(0,0,ready?resting:tip,{
             fontFamily:FONT,fontSize:'36px',fontStyle:'bold',color:ready?'#ffe481':'#fff4cf',
             backgroundColor:'#352017',padding:{x:14,y:7}
           }).setOrigin(.5).setDepth(9);
-          const hit=this.add.zone(x,y+20,164,156).setDepth(10).setInteractive({useHandCursor:true});
+          const widest=Math.max(badge.width,badge.setText(resting).width);
+          const obstacles=nodes.map(node=>({
+            x:node.x,y:node.y,hw:node.width*node.scaleX/2+8,hh:node.height*node.scaleY/2+8
+          })).concat(portalBounds);
+          const [x,y]=trailChestPosition(sites[n],widest,obstacles);
+          const chest=fit(this.add.image(x,y,'chaos_chest'),132,120).setDepth(8);
+          badge.setPosition(x,y+64);
+          const captionHit=this.add.zone(x,y+64,widest,Math.max(58,badge.height)).setDepth(4.4).setInteractive({useHandCursor:true});
+          // Give the level nodes priority even if a custom layout has no free space.
+          const hit=this.add.zone(x,y+10,164,136).setDepth(4.4).setInteractive({useHandCursor:true});
           const glow=ready?this.add.circle(x,y,66,0xffd770,.08).setStrokeStyle(5,0xffdf8d,.78).setDepth(7):null;
           const pulse=glow?this.tweens.add({targets:glow,scale:{from:.88,to:1.13},alpha:{from:.65,to:1},duration:850,yoyo:true,repeat:-1,ease:'Sine.inOut'}):null;
           let lockedTip;
-          hit.on('pointerdown',()=>{
+          const claim=()=>{
             if(!ready){
-              badge.setText('Пройдите уровень '+n);
+              badge.setText(tip);
               lockedTip?.remove();
-              lockedTip=this.time.delayedCall(1550,()=>badge.setText('После уровня '+n));
+              lockedTip=this.time.delayedCall(1550,()=>badge.setText(resting));
               return;
             }
             const gift=Campaign.claimTrailChest(n);
             if(!gift.ok)return;
-            hit.disableInteractive();pulse?.stop();glow?.destroy();
+            hit.disableInteractive();captionHit.disableInteractive();pulse?.stop();glow?.destroy();
             chest.setVisible(false);badge.setVisible(false);
             this.updateHud();
             window.BerriesPlatform?.flushProgress?.();
@@ -1283,7 +1306,8 @@ function install(){
             const close=()=>this.scene.restart();
             button.once('pointerdown',close);
             box.add([button,label(279,'К карте',47,'#fff2cb')]);
-          });
+          };
+          hit.on('pointerdown',claim);captionHit.on('pointerdown',claim);
         }
       }
       const king=fit(this.add.image(1715,790,'king_point'),265,265).setDepth(4);
