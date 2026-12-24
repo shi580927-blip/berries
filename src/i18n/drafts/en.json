@@ -27,6 +27,8 @@
   "lives.max": "FULL",
   "lives.none": "No lives left. Next life in: {time}",
   "lives.adHint": "You can watch an ad at the bottom of the map to get a life.",
+  "lives.watchAd": "+1 life for an ad",
+  "lives.mockAd": "TEST: +1 life",
   "daily.title": "DAILY REWARD",
   "daily.hint": "Choose one of the three chests",
   "daily.choose": "CHOOSE A CHEST",

@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const BASE_KEY='berries_campaign_v1',KEY=(typeof window!=='undefined'&&window.BERRIES_PREVIEW)?BASE_KEY+'_wild_preview':BASE_KEY,LEGACY='berries_vs_04',MAX_LIVES=5,REGEN_MS=30*60*1000,DAY_MS=24*60*60*1000;
+const BASE_KEY='berries_campaign_v1',PREVIEW=typeof window!=='undefined'&&window.BERRIES_PREVIEW===true,MOCK=PREVIEW&&window.BERRIES_REWARDED_MOCK===true&&(window.BerriesPlatformConfig?.platform||'local')==='local',KEY=PREVIEW?BASE_KEY+'_wild_preview'+(MOCK?'_rewarded_mock':''):BASE_KEY,LEGACY='berries_vs_04',MAX_LIVES=5,REGEN_MS=30*60*1000,DAY_MS=24*60*60*1000;
 
 const LEVELS_PER_LOCATION=20;
 const locationForLevel=level=>{
@@ -56,6 +56,16 @@ const [m,n,g,ic=0,h=1,a=0,r=0,frozenAc=0]=row;
 return [i+1,{locationId:locationForLevel(i+1).id,m,n,g,ice:[...iceSlots.slice(0,ic).map(([y,x],k)=>[y,x,h==='mixed'?(k%3===0?2:1):h]),...acSlots.slice(0,frozenAc).map(([y,x])=>[y,x,1])],ac:acSlots.slice(0,a).map(x=>x.slice()),root:rootSlots.slice(0,r).map(x=>x.slice())}];
 }));
 const MAX_LEVEL=Math.max(...Object.keys(LEVELS).map(Number));
+const WILD_LAYOUTS=[1,2,11,4,16,5,12,7,21,9,13,6,17,8,22,10,14,18,3,23,15,19,24,20,25,27,26,29,28,30];
+const BERRY_IDS=['strawberry','raspberry','blueberry','gooseberry','blackberry','cloudberry'];
+// Wild chaos has no frozen board cells or ice objectives. Keep the original normal layouts untouched.
+function wildLevel(level){
+ const cfg=LEVELS[WILD_LAYOUTS[level-1]];if(!cfg)return null;
+ const used=new Set(cfg.g.filter(g=>g[0]==='berry').map(g=>g[1]));
+ const available=BERRY_IDS.slice(0,cfg.n).filter(id=>!used.has(id));
+ const g=cfg.g.map(([type,id,count])=>type==='ice'?['berry',available[(level-1)%available.length]||BERRY_IDS[0],Math.max(12,Math.ceil(count*1.5))]:[type,id,count]);
+ return {...cfg,g,ice:[],ac:cfg.ac.map(x=>x.slice()),root:cfg.root.map(x=>x.slice())};
+}
 function create(storage,now=Date.now,cloud=()=>{}){
 const number=(v,f=0)=>Number.isFinite(Number(v))?Math.max(0,Math.floor(Number(v))):f;
 const dayKey=(value=now())=>{const d=new Date(value),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
@@ -74,7 +84,7 @@ if(!raw&&KEY!==BASE_KEY){
 let s;try{s=JSON.parse(raw||'null')}catch{}
 if(!s||s.version!==1){
 let old;try{old=JSON.parse(storage.getItem(LEGACY)||'{}')}catch{}
-s={version:1,lifePolicy:2,done:[],mode:'calm',modeProgress:{calm:[],wild:[]},trailChests:[],wildTutorialUsed:false,coins:number(old?.coins),inventory:{hammer:2,shuffle:2,fan:2},lives:5,nextLifeAt:null,active:null,serial:0,lastWin:null,purchaseTokens:[],daily:{lastClaimDay:null,lastReward:null}};return write(s);
+s={version:1,lifePolicy:2,done:[],mode:'calm',modeProgress:{calm:[],wild:[]},trailChests:[],wildTutorialUsed:false,coins:number(old?.coins),inventory:{hammer:2,shuffle:2,fan:2},lives:5,nextLifeAt:null,active:null,serial:0,lastWin:null,purchaseTokens:[],rewardedLifeTokens:[],daily:{lastClaimDay:null,lastReward:null}};return write(s);
 }
 // One-time compensation: old saves did not distinguish losses from exits.
 if(s.lifePolicy!==2){s.lives=MAX_LIVES;s.nextLifeAt=null;s.lifePolicy=2;write(s)}
@@ -91,6 +101,7 @@ s.wildTutorialUsed=s.wildTutorialUsed===true;
 s.coins=number(s.coins);s.inventory??={};
 for(const id of Object.keys(PRICES))s.inventory[id]=number(s.inventory[id]);
 s.purchaseTokens=Array.isArray(s.purchaseTokens)?s.purchaseTokens.filter(x=>typeof x==='string').slice(-100):[];
+s.rewardedLifeTokens=Array.isArray(s.rewardedLifeTokens)?s.rewardedLifeTokens.filter(x=>typeof x==='string').slice(-100):[];
 s.daily=s.daily&&typeof s.daily==='object'?s.daily:{lastClaimDay:null,lastReward:null};
 if(typeof s.daily.lastClaimDay!=='string')s.daily.lastClaimDay=null;
 if(!s.daily.lastReward||typeof s.daily.lastReward!=='object')s.daily.lastReward=null;
@@ -143,6 +154,15 @@ function doubleReward(token){const s=read();if(s.lastWin?.id!==token||s.lastWin.
 function consume(id){const s=read();if(!PRICES[id]||s.inventory[id]<=0)return false;s.inventory[id]--;write(s);return true}
 function buy(id){const s=read(),price=PRICES[id];if(!price||s.coins<price)return false;s.coins-=price;s.inventory[id]++;write(s);return true}
 function addLife(){const s=read();if(s.lives!==0)return false;s.lives=1;write(s);return true}
+// The platform owns confirmed ad receipts; each receipt adds at most one life and never exceeds the cap.
+function grantRewardedLife(token){
+ if(typeof token!=='string'||!token||token.length>160)return false;
+ const s=read();if(s.rewardedLifeTokens.includes(token))return false;
+ s.rewardedLifeTokens=[...s.rewardedLifeTokens,token].slice(-100);
+ const added=s.lives<MAX_LIVES;
+ if(added){s.lives++;if(s.lives===MAX_LIVES)s.nextLifeAt=null}
+ write(s);return added;
+}
 function dailyRewardAvailable(){const s=read();return s.daily?.lastClaimDay!==dayKey()}
 function claimDailyReward(id){
 const reward=DAILY_REWARDS[id];if(!reward)return {ok:false,reason:'unknown_reward'};
@@ -166,9 +186,9 @@ if(product.boosters)for(const [id,count] of Object.entries(product.boosters))s.i
 s.purchaseTokens=[...s.purchaseTokens,purchaseToken].slice(-100);write(s);return {ok:true,duplicate:false,state:s};
 }
 function lifeLabel(){const s=read();if(s.lives===5)return '5 / 5';const sec=Math.max(0,Math.ceil((s.nextLifeAt-now())/1000));return s.lives+' / 5  • '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
-return {read,restore,unlocked,begin,abandon,lose,resume,win,doubleReward,consume,buy,addLife,dailyRewardAvailable,claimDailyReward,grantPurchase,lifeLabel,setMode,claimTrailChest,freezeWild,advanceWildTurn,acknowledgeWildIntro};
+return {read,restore,unlocked,begin,abandon,lose,resume,win,doubleReward,consume,buy,addLife,grantRewardedLife,dailyRewardAvailable,claimDailyReward,grantPurchase,lifeLabel,setMode,claimTrailChest,freezeWild,advanceWildTurn,acknowledgeWildIntro};
 }
-const api={KEY,LEVELS,LEVELS_PER_LOCATION,MAX_LEVEL,locationForLevel,PRICES,ROYAL_PRODUCTS,DAILY_REWARDS,create,REGEN_MS,DAY_MS,MODES,CHESTS,FREEZE_PRICE,FREEZE_TURNS};
+const api={KEY,LEVELS,wildLevel,MAX_LIVES,LEVELS_PER_LOCATION,MAX_LEVEL,locationForLevel,PRICES,ROYAL_PRODUCTS,DAILY_REWARDS,create,REGEN_MS,DAY_MS,MODES,CHESTS,FREEZE_PRICE,FREEZE_TURNS};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.BerriesCampaign={...api,...create(root.localStorage,Date.now,s=>root.BerriesPlatform?.saveProgress?.(s,false))};
 })(typeof window!=='undefined'?window:this);

@@ -471,7 +471,8 @@ class Title extends Phaser.Scene{
       await Promise.all([restoreReady,dailyReady]);
       prepStatus.setText('');
 
-      if(Campaign.dailyRewardAvailable?.()){
+      const reviewMap=window.BERRIES_PREVIEW===true&&window.BerriesRouteMap?.previewRequested(window.location.search);
+      if(!reviewMap&&Campaign.dailyRewardAvailable?.()){
         await transition.hide();
         this.showDailyReward(mapReady);
         return;

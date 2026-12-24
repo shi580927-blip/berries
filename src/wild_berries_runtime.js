@@ -31,9 +31,8 @@
      this.jumpClock=0;this.wildFrozen=false;
      // Never mutate shared campaign layouts or run legacy every-resolve madness.
      if(this.berryMode==='wild'){
-       // Weave easier berry goals between ice, acorns and roots.
-       const layouts=[1,2,11,4,16,5,12,7,21,9,13,6,17,8,22,10,14,18,3,23,15,19,24,20,25,27,26,29,28,30];
-       this.cfg=C.LEVELS[layouts[this.no-1]];
+       // Wild-only board geometry/goals remove ice; the optional freeze power-up is separate.
+       this.cfg=C.wildLevel(this.no);
      }else{
        const normal=[1,2,11,4,16,6,3,21,9,10,5,12,13,14,15,7,17,18,19,20,8,22,23,24,25,26,27,28,29,30];
        this.cfg=C.LEVELS[normal[this.no-1]];

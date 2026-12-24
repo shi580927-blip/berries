@@ -1,0 +1,320 @@
+{
+  "image": "chest-royal-atlas.webp",
+  "atlasSize": [
+    2560,
+    1280
+  ],
+  "cellSize": [
+    640,
+    640
+  ],
+  "grid": [
+    4,
+    2
+  ],
+  "anchor": [
+    320,
+    570
+  ],
+  "anchorNormalized": [
+    0.5,
+    0.890625
+  ],
+  "typeScale": 1,
+  "totalDurationMs": 1800,
+  "loop": false,
+  "holdLastFrame": true,
+  "rewardRevealMs": 820,
+  "frames": [
+    {
+      "index": 0,
+      "name": "closed",
+      "x": 0,
+      "y": 0,
+      "w": 640,
+      "h": 640,
+      "durationMs": 150,
+      "sourceCrop": [
+        25,
+        76,
+        510,
+        538
+      ],
+      "sourceBaseAnchor": [
+        301,
+        513
+      ],
+      "registration": [
+        44,
+        133,
+        485,
+        462
+      ],
+      "alphaBounds": [
+        74,
+        185,
+        485,
+        571
+      ]
+    },
+    {
+      "index": 1,
+      "name": "shake",
+      "x": 640,
+      "y": 0,
+      "w": 640,
+      "h": 640,
+      "durationMs": 160,
+      "sourceCrop": [
+        515,
+        80,
+        1016,
+        538
+      ],
+      "sourceBaseAnchor": [
+        800,
+        513
+      ],
+      "registration": [
+        35,
+        137,
+        501,
+        458
+      ],
+      "alphaBounds": [
+        73,
+        178,
+        499,
+        575
+      ]
+    },
+    {
+      "index": 2,
+      "name": "lid_lift",
+      "x": 1280,
+      "y": 0,
+      "w": 640,
+      "h": 640,
+      "durationMs": 110,
+      "sourceCrop": [
+        1020,
+        80,
+        1530,
+        538
+      ],
+      "sourceBaseAnchor": [
+        1302,
+        514
+      ],
+      "registration": [
+        38,
+        136,
+        510,
+        458
+      ],
+      "alphaBounds": [
+        81,
+        169,
+        505,
+        570
+      ]
+    },
+    {
+      "index": 3,
+      "name": "lid_open",
+      "x": 1920,
+      "y": 0,
+      "w": 640,
+      "h": 640,
+      "durationMs": 180,
+      "sourceCrop": [
+        1538,
+        70,
+        2020,
+        538
+      ],
+      "sourceBaseAnchor": [
+        1792,
+        514
+      ],
+      "registration": [
+        66,
+        126,
+        482,
+        468
+      ],
+      "alphaBounds": [
+        84,
+        146,
+        526,
+        570
+      ]
+    },
+    {
+      "index": 4,
+      "name": "loot_rise",
+      "x": 0,
+      "y": 640,
+      "w": 640,
+      "h": 640,
+      "durationMs": 220,
+      "sourceCrop": [
+        52,
+        623,
+        482,
+        1092
+      ],
+      "sourceBaseAnchor": [
+        279,
+        1073
+      ],
+      "registration": [
+        93,
+        120,
+        430,
+        469
+      ],
+      "alphaBounds": [
+        123,
+        155,
+        515,
+        570
+      ]
+    },
+    {
+      "index": 5,
+      "name": "loot_burst",
+      "x": 640,
+      "y": 640,
+      "w": 640,
+      "h": 640,
+      "durationMs": 260,
+      "sourceCrop": [
+        480,
+        563,
+        1070,
+        1092
+      ],
+      "sourceBaseAnchor": [
+        784,
+        1073
+      ],
+      "registration": [
+        16,
+        60,
+        590,
+        529
+      ],
+      "alphaBounds": [
+        48,
+        112,
+        570,
+        570
+      ]
+    },
+    {
+      "index": 6,
+      "name": "sparkle_decay",
+      "x": 1280,
+      "y": 640,
+      "w": 640,
+      "h": 640,
+      "durationMs": 300,
+      "sourceCrop": [
+        1039,
+        632,
+        1510,
+        1092
+      ],
+      "sourceBaseAnchor": [
+        1291,
+        1073
+      ],
+      "registration": [
+        68,
+        129,
+        471,
+        460
+      ],
+      "alphaBounds": [
+        90,
+        163,
+        525,
+        570
+      ]
+    },
+    {
+      "index": 7,
+      "name": "opened_empty",
+      "x": 1920,
+      "y": 640,
+      "w": 640,
+      "h": 640,
+      "durationMs": 420,
+      "sourceCrop": [
+        1535,
+        660,
+        2010,
+        1092
+      ],
+      "sourceBaseAnchor": [
+        1786,
+        1073
+      ],
+      "registration": [
+        69,
+        157,
+        475,
+        432
+      ],
+      "alphaBounds": [
+        89,
+        183,
+        524,
+        572
+      ]
+    }
+  ],
+  "statics": {
+    "closed": {
+      "image": "chest-royal-closed.webp",
+      "alignedImage": "chest-royal-closed-aligned.webp",
+      "size": [
+        485,
+        462
+      ],
+      "sourceAnchor": [
+        276,
+        437
+      ],
+      "anchorNormalized": [
+        0.5690721649484536,
+        0.9458874458874459
+      ]
+    },
+    "open": {
+      "image": "chest-royal-open.webp",
+      "alignedImage": "chest-royal-open-aligned.webp",
+      "size": [
+        475,
+        432
+      ],
+      "sourceAnchor": [
+        251,
+        413
+      ],
+      "anchorNormalized": [
+        0.5284210526315789,
+        0.9560185185185185
+      ]
+    },
+    "ready": {
+      "image": "chest-royal-ready.webp",
+      "size": [
+        419,
+        396
+      ],
+      "optional": true
+    }
+  }
+}

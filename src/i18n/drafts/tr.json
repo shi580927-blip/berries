@@ -27,6 +27,8 @@
   "lives.max": "DOLU",
   "lives.none": "Canın kalmadı. Yeni can: {time}",
   "lives.adHint": "Haritanın altından reklam izleyerek bir can kazanabilirsin.",
+  "lives.watchAd": "Reklamla +1 can",
+  "lives.mockAd": "TEST: +1 can",
   "daily.title": "GÜNLÜK ÖDÜL",
   "daily.hint": "Üç sandıktan birini seç",
   "daily.choose": "BİR SANDIK SEÇ",

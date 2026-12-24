@@ -1076,11 +1076,17 @@ function install(){
           fontFamily:FONT,fontSize:'26px',fontStyle:'bold',color:'#fff4cf',
           backgroundColor:'#542f20',padding:{x:22,y:14},align:'center'
         }).setOrigin(.5).setDepth(60);
-        this._mapNotice.setText(window.BerriesI18n.t('lives.none',{time:Campaign.lifeLabel().split(' • ')[1]})+'\n'+window.BerriesI18n.t('lives.adHint')).setVisible(true);
+        this._mapNotice.setText(window.BerriesI18n.t('lives.none',{time:Campaign.lifeLabel().split(' • ')[1]})+(window.BerriesPlatform?.canRewardedLife?'\n'+window.BerriesI18n.t('lives.adHint'):'')).setVisible(true);
         return;
       }
       this._mapNotice?.setVisible(false);
       this.scene.start('Play',{n});
+    };
+    mapProto.preload=function(){
+      this._routeMap=null;
+      if(!window.BerriesRouteMap||new URLSearchParams(window.location.search).get('mapEditor')==='1')return;
+      this._routeMap=window.BerriesRouteMap.prepare(Campaign,window.location.search,window.BERRIES_PREVIEW===true);
+      window.BerriesRouteMap.preload(this,this._routeMap,Campaign);
     };
     mapProto.create=function createMapWithEditor(){
       this.music=new window.BerriesMusicBus(this);
@@ -1088,13 +1094,14 @@ function install(){
       window.__berriesGameplayShouldRun=false;window.BerriesPlatform?.gameplayStop?.();
       const chaos=Campaign.read().mode==='wild';
       const switchMap=()=>{if(Campaign.setMode(chaos?'calm':'wild'))this.scene.restart();};
-      this.add.image(W/2,H/2,chaos?'map_wild':'mapbg').setDisplaySize(W,H);
+      if(this._routeMap)window.BerriesRouteMap.mapBackground(this,this._routeMap);
+      else this.add.image(W/2,H/2,chaos?'map_wild':'mapbg').setDisplaySize(W,H);
       fit(this.add.image(W/2,100,'map_header_levels'),560,175).setDepth(8);
 
       const topCoinPanel=fit(this.add.image(250,72,'pcoins'),400,108).setDepth(40).setInteractive({useHandCursor:true});
       const topCoinText=this.add.text(264,72,'',{fontFamily:FONT,fontSize:'31px',fontStyle:'bold',color:'#57301d',align:'center'}).setOrigin(.5).setDepth(41);
       topCoinPanel.disableInteractive(); // Plus reserved for the forthcoming royal shop.
-      this.add.zone(topCoinPanel.x+topCoinPanel.displayWidth*.39,topCoinPanel.y,topCoinPanel.displayWidth*.22,topCoinPanel.displayHeight*.9).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openPaidShop());
+      if(!this._routeMap?.preview)this.add.zone(topCoinPanel.x+topCoinPanel.displayWidth*.39,topCoinPanel.y,topCoinPanel.displayWidth*.22,topCoinPanel.displayHeight*.9).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openPaidShop());
       this.updateHud=()=>topCoinText.setText(String(Campaign.read().coins));
       this.updateHud();
 
@@ -1121,7 +1128,7 @@ function install(){
       });
 
       let save=Campaign.read();
-      Campaign.abandon();save=Campaign.read();
+      if(!this._routeMap?.preview)Campaign.abandon();save=Campaign.read();
       const done=new Set(save.done||[]),highest=Campaign.unlocked(save);
       const defaults=[
         [291,734,1.43],[433,785,1.56],[531,858,1.48],[660,923,1.56],[816,926,1.28],
@@ -1140,7 +1147,7 @@ function install(){
       // Opt-in visual map editor. Normal players never enter this mode.
       const editor=new URLSearchParams(window.location.search).get('mapEditor')==='1';
       const nodes=[];let selected=null,selection=null,status=null;
-      if(!editor){
+      if(!editor&&!this._routeMap?.preview){
         const topLevelPanel=fit(this.add.image(1560,76,'map_level_panel'),470,150).setDepth(40);
         const footerStyle={fontFamily:FONT,fontStyle:'bold',color:'#fff4cf',align:'center',stroke:'#67371d',strokeThickness:4};
         const levelNumber=this.add.text(topLevelPanel.x-.32*topLevelPanel.displayWidth,topLevelPanel.y,'',{fontFamily:FONT,fontStyle:'bold',color:'#6b3218',align:'center',fontSize:'34px',stroke:'#fff1b8',strokeThickness:3}).setOrigin(.5).setDepth(41);
@@ -1148,7 +1155,10 @@ function install(){
         levelNumber.y+=levelNumber.height*.4;
         extra.y+=extra.height*.4;
         const gate=fit(this.add.image(1275,96,'chaos_gate'),MOBILE_LAYOUT?196:150, MOBILE_LAYOUT?155:118).setFlipX(chaos).setDepth(43);
-        this.add.zone(gate.x,gate.y,Math.max(150,gate.displayWidth),Math.max(136,gate.displayHeight)).setDepth(44).setInteractive({useHandCursor:true}).on('pointerdown',switchMap);
+        this.add.zone(gate.x,gate.y,Math.max(150,gate.displayWidth),Math.max(136,gate.displayHeight)).setDepth(44).setData({routeAction:'mode'}).setInteractive({useHandCursor:true}).on('pointerdown',switchMap);
+        if(this._routeMap)this.add.text(gate.x,gate.y+gate.displayHeight*.48,chaos?'В обычный лес':'В дикий лес',{
+          fontFamily:FONT,fontSize:'22px',fontStyle:'bold',color:'#fff4ce',stroke:'#3c2618',strokeThickness:4
+        }).setOrigin(.5).setDepth(43);
         const royalShop=fit(this.add.image(250,1006,'panel_king_shop'),520,140).setDepth(40).setInteractive({useHandCursor:true});
         royalShop.on('pointerdown',()=>this.openPaidShop());
         const mapLivesPanel=fit(this.add.image(710,1006,'plives'),420,126).setDepth(40);
@@ -1161,21 +1171,32 @@ function install(){
         this.add.zone(1640,1006,520,140).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openShop());
         const refreshTimer=lifeTimer(this,timerPanel,timer);
         let pending=false;
-        const lifeAd=this.add.zone(1100,1006,390,140).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',async()=>{
-          if(pending||Campaign.read().lives!==0)return;pending=true;timer.setText(window.BerriesI18n.t('common.loading'));
-          try{const ok=await window.BerriesPlatform?.showRewardedVideo?.();if(ok)Campaign.addLife();else timer.setText(window.BerriesI18n.t('ads.shortUnavailable'))}
+        const lifeAd=this.add.zone(1100,1006,390,140).setDepth(42).on('pointerdown',async()=>{
+          const platform=window.BerriesPlatform;
+          if(pending||Campaign.read().lives>=Campaign.MAX_LIVES||!platform?.canRewardedLife||platform.rewardedCooldownRemaining())return;
+          pending=true;lifeAd.disableInteractive();timer.setText(window.BerriesI18n.t('common.loading'));
+          try{const ok=await platform.showRewardedLife();if(!ok&&timer.active)timer.setText(window.BerriesI18n.t('ads.shortUnavailable'))}
           finally{pending=false}
         });
-        if(!window.BerriesPlatform.capabilities.rewarded)lifeAd.disableInteractive();
-        const update=()=>{const state=Campaign.read(),lifeParts=Campaign.lifeLabel().split(' • ');
+        const update=()=>{const state=Campaign.read(),lifeParts=Campaign.lifeLabel().split(' • '),platform=window.BerriesPlatform;
           lives.setText(String(state.lives));
-          if(!pending)refreshTimer();
+          if(!pending){
+            refreshTimer();
+            const deficit=state.lives<Campaign.MAX_LIVES,eligible=deficit&&platform?.canRewardedLife&&!platform.rewardedCooldownRemaining();
+            if(eligible){lifeAd.setInteractive({useHandCursor:true});timer.setText([window.BerriesI18n.t(platform.rewardedMock?'lives.mockAd':'lives.watchAd'),lifeParts[1]||''].join('\n'))}
+            else lifeAd.disableInteractive();
+          }
           shop.setText(window.BerriesI18n.t('shop.title'));
           levelNumber.setText(String(highest));
         };
         update();this.time.addEvent({delay:1000,loop:true,callback:update});
       }
 
+
+      if(this._routeMap){
+        window.BerriesRouteMap.mount(this,this._routeMap,{Campaign,mobile:MOBILE_LAYOUT});
+        return;
+      }
 
       const saveLayout=()=>{
         localStorage.setItem(LAYOUT_KEY,JSON.stringify(layout.map(q=>({x:Math.round(q.x),y:Math.round(q.y),scale:+q.scale.toFixed(2)}))));

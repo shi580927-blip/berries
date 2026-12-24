@@ -10,8 +10,9 @@ assert.equal(campaign.MAX_LEVEL,Math.max(...Object.keys(campaign.LEVELS).map(Num
 for(const [level,config] of Object.entries(campaign.LEVELS))assert.equal(config.locationId,campaign.locationForLevel(Number(level)).id);
 const data=new Map(),storage={getItem:key=>data.get(key)||null,setItem:(key,value)=>data.set(key,value)};
 const api=campaign.create(storage);const save=api.read();
-save.done=Array.from({length:30},(_,i)=>i+1);save.coins=1234;save.inventory.hammer=9;
+// Legacy save predates modeProgress. Test the actual supported migration shape.
+save.done=Array.from({length:30},(_,i)=>i+1);delete save.modeProgress;delete save.mode;save.coins=1234;save.inventory.hammer=9;
 storage.setItem(campaign.KEY,JSON.stringify(save));const after=api.read();
-assert.deepEqual(after.done,save.done);assert.equal(after.coins,1234);assert.equal(after.inventory.hammer,9);
+assert.deepEqual(after.done,save.done);assert.deepEqual(after.modeProgress.calm,save.done);assert.deepEqual(after.modeProgress.wild,[]);assert.equal(after.coins,1234);assert.equal(after.inventory.hammer,9);
 assert.equal(api.begin(campaign.MAX_LEVEL+1),null);
 console.log('PASS content structure: 20-level locations, stable IDs, current save and missing levels');

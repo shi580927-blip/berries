@@ -6,13 +6,15 @@ import re
 import shutil
 import subprocess
 import zipfile
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, unquote
 
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = Path(os.environ.get("BERRIES_RELEASE_DIR", ROOT / "release"))
 OUTPUT = ROOT / os.environ.get("BERRIES_RELEASE_NAME", "berries_base.zip")
-MANIFEST = ROOT / "berries_build_manifest.json"
+MANIFEST = Path(os.environ.get("BERRIES_RELEASE_MANIFEST", ROOT / "berries_build_manifest.json"))
 
 RUNTIME_FILES = [
     "index.html",
@@ -35,6 +37,47 @@ RUNTIME_FILES = [
     "src/platform/platform.js",
     "src/platform/local.js",
 ]
+
+# Only used when selected explicitly by the production index. Never glob art
+# folders: drafts, layered originals, contact sheets and review renders remain out.
+ROUTE_RUNTIME = "src/route-map.js"
+ROUTE_PREFIX = "assets/web/map/route-v1/"
+ROUTE_ASSETS = [ROUTE_PREFIX + name for name in [
+    "map-border.webp", "map-ice.webp", "map-valley.webp",
+    "map-magic.webp", "map-wildwood.webp",
+    "map-node-locked.webp", "map-node-available.webp", "map-node-completed.webp",
+    "chest-wooden-closed.webp", "chest-wooden-open.webp", "chest-wooden-atlas.webp", "chest-wooden.json",
+    "chest-royal-closed.webp", "chest-royal-open.webp", "chest-royal-atlas.webp", "chest-royal.json",
+    "chest-gold-closed.webp", "chest-gold-open.webp", "chest-gold-atlas.webp", "chest-gold.json",
+    "reward-frame.webp",
+]]
+class EntryLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+    def handle_starttag(self, tag, attrs):
+        d = dict(attrs)
+        if tag == "script" and d.get("src"):
+            self.links.append(d["src"])
+        elif tag == "link" and d.get("href"):
+            self.links.append(d["href"])
+
+def entry_links(text):
+    p = EntryLinks()
+    p.feed(text)
+    result = []
+    for url in p.links:
+        u = urlsplit(url)
+        path = unquote(u.path)
+        if u.scheme or u.netloc or path.startswith("/") or ".." in path.split("/"):
+            raise ValueError(f"offline build has unsupported entry dependency {url}")
+        result.append(path)
+    return result
+
+ENTRY = (ROOT / "index.html").read_text(encoding="utf-8")
+INDEX_REFS = entry_links(ENTRY)
+if ROUTE_RUNTIME in INDEX_REFS:
+    RUNTIME_FILES.append(ROUTE_RUNTIME)
 
 ASSET_FILES = [
     "assets/map/chaos_gate.webp",
@@ -101,6 +144,8 @@ ASSET_FILES = [
 
 WEB_IMAGE_PATHS = json.loads((ROOT / 'src/optimized-images.js').read_text().split('window.__berriesRuntimeImages=', 1)[1].strip().rstrip(';'))
 ASSET_FILES = [WEB_IMAGE_PATHS.get(rel, rel) for rel in ASSET_FILES]
+if ROUTE_RUNTIME in INDEX_REFS:
+    ASSET_FILES.extend(ROUTE_ASSETS)
 
 AUDIO_COPY = [
     "audio/music/accents/combo.mp3",
@@ -150,7 +195,7 @@ def run(*args):
 
 def copy_one(rel):
     src = ROOT / rel
-    if not src.is_file():
+    if not src.is_file() or src.is_symlink() or not src.resolve().is_relative_to(ROOT):
         raise FileNotFoundError(rel)
     dst = RELEASE / rel
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -178,7 +223,7 @@ def resize_to_fit(image, target):
 def optimize_images():
     for rel in ASSET_FILES:
         path = RELEASE / rel
-        if path.suffix.lower() == '.webp':continue
+        if path.suffix.lower() not in {'.png', '.jpg', '.jpeg'}:continue
         try:
             with Image.open(path) as im:
                 # Load pixels before saving to the same path; Pillow may otherwise
@@ -253,16 +298,117 @@ def optimize_audio():
         "-c:a", "libmp3lame", "-b:a", "128k", str(dst)
     )
 
+def replace_exact(path, old, new, count=1):
+    text = path.read_text(encoding="utf-8")
+    if text.count(old) != count:
+        raise RuntimeError(f"production gate changed in {path.name}: expected {count} occurrences of {old!r}")
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
 def prepare_runtime_text():
-    for path in (RELEASE / "src").rglob("*.js"):
-        text = path.read_text(encoding="utf-8")
-        text = text.replace("Музыка: Kevin MacLeod (incompetech.com)", "Музыка: Kevin MacLeod")
-        text = text.replace("https://creativecommons.org/licenses/by/4.0/", "Creative Commons Attribution 4.0 International")
-        path.write_text(text, encoding="utf-8")
+    # Keep CC BY attribution as displayed in the existing game. The reviewed
+    # source recordings are copied/optimized exactly as before; no new audio.
+    # Hard-disable preview flags in production JS rather than just hiding a link.
+    replace_exact(RELEASE / "src/campaign.js",
+                  "PREVIEW=typeof window!=='undefined'&&window.BERRIES_PREVIEW===true",
+                  "PREVIEW=false")
+    replace_exact(RELEASE / "src/platform/platform.js",
+                  "mock=window.BERRIES_PREVIEW===true&&window.BERRIES_REWARDED_MOCK===true&&requestedPlatform==='local'",
+                  "mock=false")
+    local = RELEASE / "src/platform/local.js"
+    lt = local.read_text(encoding="utf-8")
+    marker = "// Explicit closed-preview fixture only."
+    if lt.count(marker) != 1 or not lt.endswith("})();\n"):
+        raise RuntimeError("local mock adapter boundary changed")
+    # Remove the mock confirm/registration code completely.
+    local.write_text(lt.split(marker, 1)[0] + "})();\n", encoding="utf-8")
+    runtime = RELEASE / "src/runtime_stable_v10.js"
+    match = "new URLSearchParams(window.location.search).get('mapEditor')==='1'"
+    replace_exact(runtime, match, "false", 2 if ROUTE_RUNTIME in INDEX_REFS else 1)
+    replace_exact(runtime, "p.toggleDebugGrid=function(force){",
+                  "p.toggleDebugGrid=function(force){return;")
+    if ROUTE_RUNTIME in INDEX_REFS:
+        replace_exact(RELEASE / ROUTE_RUNTIME,
+                      "const previewRequested=search=>new URLSearchParams(search).get('mapPreview')==='1';",
+                      "const previewRequested=search=>false;")
+    if re.search(r"BERRIES_(?:PREVIEW|REWARDED_MOCK)\s*=", ENTRY):
+        raise RuntimeError("refusing a preview-configured index for public build")
+
+MUSIC_OUTPUTS = [
+    "audio/music/music_menu_morning.mp3",
+    "audio/music/music_gameplay_calm_devonshire_moderato.mp3",
+    "audio/music/music_gameplay_magic_escape_room.mp3",
+]
+
+def verify_release(root, rel_names):
+    expected = set(RUNTIME_FILES + ASSET_FILES + AUDIO_COPY + MUSIC_OUTPUTS)
+    assert set(rel_names) == expected, f"allowlist difference: {set(rel_names) ^ expected}"
+    assert len(rel_names) == len(set(rel_names)), "duplicate paths"
+    assert set(entry_links((root / "index.html").read_text(encoding="utf-8"))) <= expected
+    # Runtime URL references resolve via original->optimized map. The route
+    # module composes literal relative assets, validated in actual preload below.
+    for rel in RUNTIME_FILES:
+        if not rel.startswith("src/") or not rel.endswith(".js") or rel in ("src/optimized-images.js", ROUTE_RUNTIME):
+            continue
+        source = (root / rel).read_text(encoding="utf-8")
+        refs = set(re.findall(r"(?:assets|audio)/[A-Za-z0-9_./-]+\.(?:png|webp|jpg|mp3|json)", source))
+        missing = {x for x in refs if WEB_IMAGE_PATHS.get(x, x) not in expected}
+        assert not missing, f"{rel}: missing runtime references {missing}"
+    if ROUTE_RUNTIME in INDEX_REFS:
+        for kind in ("wooden", "royal", "gold"):
+            base = root / ROUTE_PREFIX / f"chest-{kind}"
+            data = json.loads(base.with_suffix(".json").read_text(encoding="utf-8"))
+            with Image.open(base.parent / f"{base.name}-atlas.webp") as atlas:
+                frames = data["frames"]
+                values = frames.values() if isinstance(frames, dict) else frames
+                for item in values:
+                    f = item.get("frame", item)
+                    assert f["x"] >= 0 and f["y"] >= 0 and f["w"] > 0 and f["h"] > 0
+                    assert f["x"] + f["w"] <= atlas.width and f["y"] + f["h"] <= atlas.height, f"out of atlas: {kind}"
+                assert len(frames) == 8, f"unexpected animation count: {kind}"
+                if "cellSize" in data:
+                    assert data["atlasSize"] == [atlas.width, atlas.height]
+                    assert data["cellSize"] == [640, 640]
+                    assert [f["index"] for f in frames] == list(range(8))
+                    assert sum(f["durationMs"] for f in frames) == data["totalDurationMs"]
+                    assert data["image"] == f"{base.name}-atlas.webp"
+    test = r"""
+const assert=require('node:assert/strict'), vm=require('node:vm'), fs=require('node:fs'),path=require('node:path');
+const root=process.argv[1]; const code=p=>fs.readFileSync(path.join(root,p),'utf8');
+const read=p=>fs.existsSync(path.join(root,p));
+const data=new Map(),storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
+const window={BERRIES_PREVIEW:true,BERRIES_REWARDED_MOCK:true,localStorage:storage,navigator:{language:'ru'},addEventListener(){}};
+const context={window,localStorage:storage,Date,Map,Promise,console,document:{documentElement:{},addEventListener(){}}};
+for(const rel of ['src/platform/platform.js','src/platform/local.js','src/campaign.js'])vm.runInNewContext(code(rel),context);
+(async()=>{
+ const p=window.BerriesPlatform,c=window.BerriesCampaign;
+ await p.init();assert.equal(p.id,'local');assert.equal(p.capabilities.rewarded,false);assert.equal(p.capabilities.rewardedLife,undefined);
+ assert.equal(await p.showRewardedVideo('map_life'),false);assert.equal(c.KEY,'berries_campaign_v1');c.read();
+ assert(!code('src/platform/local.js').includes('local-rewarded-mock'));
+ assert(!code('src/runtime_stable_v10.js').includes(".get('mapEditor')"));
+ if(read('src/route-map.js')){
+  const m=require(path.join(root,'src/route-map.js'));assert.equal(m.previewRequested('?mapPreview=1'),false);
+  for(const id of Object.keys(m.SHEETS)){
+    const map=m.configuredPage(id,c),wanted=[];
+    const fake={textures:{exists:()=>false},cache:{json:{exists:()=>false}},load:{image:(k,u)=>wanted.push(u),atlas:(k,u,j)=>wanted.push(u,j),spritesheet:(k,u)=>wanted.push(u),json:(k,u)=>wanted.push(u)}};
+    m.preload(fake,{map,preview:false},c);
+    assert(wanted.length>0);for(const uri of wanted)assert(read(uri.split('?')[0]),'missing '+uri);
+  }
+  for(const id of ['wooden','royal','gold']){
+    const base=path.join(root,'assets/web/map/route-v1','chest-'+id);
+    const atlas=JSON.parse(fs.readFileSync(base+'.json','utf8'));assert(Object.keys(atlas.frames).length>0);
+  }
+ }
+ console.log('PASS production flags ignored; local mock absent; actual route preload paths exist');
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+    for rel in RUNTIME_FILES:
+        if rel.endswith(".js") and rel != "vendor/phaser.min.js":
+            run("node", "--check", str(root / rel))
+    run("node", "-e", test, str(root))
 
 def build():
-    if RELEASE.exists():
-        shutil.rmtree(RELEASE)
+    if RELEASE.exists() or OUTPUT.exists() or MANIFEST.exists():
+        raise FileExistsError("Choose new release dir/archive; preserve previous build files (including manifest)")
     RELEASE.mkdir(parents=True)
 
     for rel in RUNTIME_FILES + ASSET_FILES + AUDIO_COPY:
@@ -275,6 +421,7 @@ def build():
     release_files = sorted(p for p in RELEASE.rglob("*") if p.is_file())
     rel_names = [p.relative_to(RELEASE).as_posix() for p in release_files]
 
+    verify_release(RELEASE, rel_names)
     assert "index.html" in rel_names
     assert not any(name.startswith("archive_unused/") for name in rel_names)
     assert not any(name.endswith(".gitkeep") for name in rel_names)
@@ -284,15 +431,14 @@ def build():
     assert not any("queen/" in name for name in rel_names)
 
     unpacked = sum(p.stat().st_size for p in release_files)
-    if OUTPUT.exists():
-        OUTPUT.unlink()
-    with zipfile.ZipFile(OUTPUT, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with zipfile.ZipFile(OUTPUT, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in release_files:
             archive.write(path, path.relative_to(RELEASE).as_posix())
 
     with zipfile.ZipFile(OUTPUT) as archive:
         assert archive.testzip() is None
         assert archive.namelist().count("index.html") == 1
+        assert set(archive.namelist()) == set(rel_names)
 
     zip_bytes = OUTPUT.stat().st_size
     # Guardrail: if future work accidentally re-adds source-sized media, fail the release.
@@ -304,7 +450,9 @@ def build():
         "unpacked_bytes": unpacked,
         "zip_bytes": zip_bytes,
         "sha256": hashlib.sha256(OUTPUT.read_bytes()).hexdigest(),
-        "policy": "explicit allowlist + production image/audio optimization",
+        "policy": "explicit allowlist + production gates + existing image/audio optimization",
+        "route_map": ROUTE_RUNTIME in INDEX_REFS,
+        "platform": "local (SDK-free, no mock)",
         "excluded_source_root": "archive_unused/",
     }
     MANIFEST.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
