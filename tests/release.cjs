@@ -45,6 +45,12 @@ life.set('hidden',false);assert(!life.paused);assert(scene.input.enabled);assert
  assert(stableSource.includes("value.setText(`\${done}\\n/ \${g.need}`)"),'score/coin goal must render on two lines');
  const mapNumberBlock=stableSource.slice(stableSource.indexOf("const number=this.add.text(0,button.displayHeight*.07"),stableSource.indexOf("node.setData({level:n,size,number})"));
  assert(mapNumberBlock.includes("fontFamily:'BerriesDigits'")&&!mapNumberBlock.includes(".setResolution(3)"),'map numerals must keep normal text resolution');
+ assert(!stableSource.includes("this.add.image(1765,980,'royal_family_soon')"),'no unfinished Royal Family feature in moderation build');
+ assert(stableSource.includes('const editor=false;')&&!stableSource.includes("get('mapEditor')"),'no production map editor entry');
+ assert(stableSource.includes('РЕКЛАМА: +1 ЖИЗНЬ')&&stableSource.includes('lifeTimer(this,timerPanel,timer,true)'),'optional rewarded life must be explicit');
+ const flags={__berriesGameplayShouldRun:true,stop:0,start:0,BerriesYandex:{gameplayStop(){flags.stop++},gameplayStart(){flags.start++}}};
+ const sceneMenu={sys:{settings:{key:'Play'}},scene:{isActive:()=>true}};const callbacks=[];const menuBind=new Function('window',stableSource.slice(stableSource.indexOf('function bindGameplayMenu('),stableSource.indexOf('function outsideClose('))+';return bindGameplayMenu')(flags);
+ menuBind(sceneMenu,{once:(_,cb)=>callbacks.push(cb)});menuBind(sceneMenu,{once:(_,cb)=>callbacks.push(cb)});assert.equal(flags.stop,1);assert.equal(flags.__berriesGameplayShouldRun,false);callbacks[0]();assert.equal(flags.start,0);callbacks[1]();assert.equal(flags.start,1);assert.equal(flags.__berriesGameplayShouldRun,true);
  const Sfx=new Function('window','localStorage','performance','document',source.slice(source.indexOf('class Sfx'),source.indexOf('const MUSIC_TRACKS'))+';return Sfx')({BerriesLifecycle:life},storage,{now:()=>clock},{hidden:false});
  let playing=0;const sndScene={events:{once(){}},cache:{audio:{exists:()=>true}},sound:{add:()=>({isPlaying:false,play(){this.isPlaying=true;playing++},stop(){this.isPlaying=false},destroy(){}})}};
  const fx=new Sfx(sndScene);fx.iceBreak();clock+=150;fx.iceBreak();assert.equal(playing,2);fx.muted=true;clock+=150;fx.iceBreak();assert.equal(playing,2);assert(new Sfx(sndScene).muted);

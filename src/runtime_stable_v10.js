@@ -12,7 +12,7 @@ const pause=ms=>window.BerriesLifecycle.wait(ms);
 const fit=(img,maxW,maxH)=>{const s=Math.min(maxW/img.width,maxH/img.height);img.setScale(s);return img};
 
 // Full lives on entry stay hidden; a newly restored fifth life displays briefly.
-function lifeTimer(scene,panel,text){
+function lifeTimer(scene,panel,text,rewarded=false){
   let previous=Campaign.read().lives,fullSince=null,fading=false;
   return function(){
     const lives=Campaign.read().lives;
@@ -21,13 +21,26 @@ function lifeTimer(scene,panel,text){
     if(lives<5){
       fullSince=null;fading=false;scene.tweens.killTweensOf([panel,text]);
       panel.setVisible(true).setAlpha(1);text.setVisible(true).setAlpha(1);
-      text.setText(['+1 жизнь',(Campaign.lifeLabel().split(' • ')[1]||'')].join('\n'));
+      const remaining=Campaign.lifeLabel().split(' • ')[1]||'';
+      text.setText(rewarded&&lives===0?('РЕКЛАМА: +1 ЖИЗНЬ\nили через '+remaining):['+1 жизнь',remaining].join('\n'));
     }else if(fullSince!==null&&Date.now()-fullSince<5000){
       panel.setVisible(true);text.setVisible(true).setText('МАКСИМУМ');
     }else if(fullSince!==null&&!fading){
       fading=true;scene.tweens.add({targets:[panel,text],alpha:0,duration:300,onComplete:()=>{panel.setVisible(false);text.setVisible(false)}});
     }else if(fullSince===null){panel.setVisible(false);text.setVisible(false)}
   };
+}
+// Menus are logical gameplay pauses for the Yandex SDK, but their own controls remain usable.
+function bindGameplayMenu(scene,box){
+  if(scene.sys?.settings?.key!=='Play')return;
+  if(!scene._v91GameplayMenus){scene._v91MenuResume=!!window.__berriesGameplayShouldRun;window.__berriesGameplayShouldRun=false;window.BerriesYandex?.gameplayStop?.()}
+  scene._v91GameplayMenus=(scene._v91GameplayMenus||0)+1;
+  box.once('destroy',()=>{
+    scene._v91GameplayMenus=Math.max(0,(scene._v91GameplayMenus||1)-1);
+    if(!scene._v91GameplayMenus&&scene.scene?.isActive?.()&&scene._v91MenuResume){
+      window.__berriesGameplayShouldRun=true;window.BerriesYandex?.gameplayStart?.();
+    }
+  });
 }
 function outsideClose(scene,box,x,y,close){
   const blocker=scene.add.zone(W/2-x,H/2-y,W,H).setInteractive();
@@ -416,7 +429,7 @@ function install(){
     const settings=fit(this.add.image(1858,66,'ui_settings'),49*TOUCH_SCALE,49*TOUCH_SCALE).setDepth(20).setInteractive({useHandCursor:true});
     settings.on('pointerdown',()=>{
       if(this._soundMenu?.active){this._soundMenu.destroy();this._soundMenu=null;return}
-      const box=this.add.container(1640,265).setDepth(80);
+      const box=this.add.container(1640,265).setDepth(80);bindGameplayMenu(this,box);
       outsideClose(this,box,1640,265,()=>{box.destroy();this._soundMenu=null});
       const bg=this.add.graphics();
       bg.fillStyle(0xfff7e9,.95);bg.fillRoundedRect(-235,-145,470,290,24);
@@ -492,8 +505,7 @@ function install(){
     this.kingBaseX=300;this.kingBaseY=830;this.kingBaseScale=this.king.scaleX;
     this.startKingBlink?.();
 
-    // Royal Family stays visible as a beautiful coming-soon element, but is intentionally non-interactive.
-    fit(this.add.image(1765,980,'royal_family_soon'),280,196).setDepth(18);
+    // Do not display unfinished Royal Family features in the moderation candidate.
 
 
   };
@@ -527,7 +539,7 @@ function install(){
   };
   p.openPaidShop=function(){
     if(this._paidShopModal?.active)return;
-    const box=this.add.container(0,0).setDepth(90);this._paidShopModal=box;
+    const box=this.add.container(0,0).setDepth(90);this._paidShopModal=box;bindGameplayMenu(this,box);
     const close=()=>{box.destroy();this._paidShopModal=null};
     const shade=this.add.rectangle(W/2,H/2,W,H,0x102419,.82).setInteractive();box.add(shade);
     shade.on('pointerdown',close);
@@ -549,6 +561,7 @@ function install(){
       align:'center',wordWrap:{width:panel.displayWidth*.55}
     }).setOrigin(.5).setDepth(95);box.add(status);
     const setStatus=message=>{
+      if(!box.active||!status.active)return;
       status.setFontSize(18).setText(message);
       if(status.height>panel.displayHeight*.062)
         status.setFontSize(Math.max(14,Math.floor(18*panel.displayHeight*.062/status.height)));
@@ -577,7 +590,7 @@ function install(){
       if(!uri)return;
       const key='portal_currency_'+String(item.priceCurrencyCode||'default').replace(/[^a-z0-9_-]/gi,'_').toLowerCase();
       const attach=()=>{
-        if(!this.scene?.isActive?.()||!this.textures.exists(key))return;
+        if(!box.active||!this.scene?.isActive?.()||!this.textures.exists(key))return;
         control.currencyIcon?.destroy?.();
         control.currencyIcon=fit(this.add.image(control.x,control.y,key),26,26).setDepth(94);
         box.add(control.currencyIcon);
@@ -591,9 +604,9 @@ function install(){
 
     for(const [id,v,title,successText] of products){
       const [x,y]=at(.77,v),w=panel.displayWidth*.25,h=panel.displayHeight*.09;
-      const [tx,ty]=at(.475,v);
+      const [tx,ty]=at(id==='boosters_3'?.49:.475,v);
       const productText=this.add.text(tx,ty,title,{
-        fontFamily:FONT,fontSize:'24px',fontStyle:'bold',color:'#674028',
+        fontFamily:FONT,fontSize:id==='boosters_3'?'21px':'24px',fontStyle:'bold',color:'#674028',
         align:'center',wordWrap:{width:panel.displayWidth*.285}
       }).setOrigin(.5).setLineSpacing(-2).setDepth(94);box.add(productText);
       if(productText.width>panel.displayWidth*.285||productText.height>panel.displayHeight*.09)
@@ -610,6 +623,7 @@ function install(){
         pending=true;this.fx?.click?.();setStatus('Открываем оплату…');
         controls.forEach(c=>c.hit.disableInteractive());
         const result=await window.BerriesYandex.purchaseProduct(id);
+        if(!box.active)return;
         if(result.ok){
           this.fx?.reward?.();setStatus(successText);
           this.updateHud?.();this.refreshLifeDisplay?.();this.refreshBoosters?.();
@@ -630,6 +644,7 @@ function install(){
     }
 
     window.BerriesYandex.getPurchaseCatalog().then(catalog=>{
+      if(!box.active)return;
       const byId=new Map(catalog.map(item=>[item.id,item]));
       controls.forEach(control=>{
         const item=byId.get(control.id);
@@ -651,7 +666,7 @@ function install(){
 
   p.openShop=function(){
     if(this._shopModal?.active)return;
-    const box=this.add.container(0,0).setDepth(70);this._shopModal=box;
+    const box=this.add.container(0,0).setDepth(70);this._shopModal=box;bindGameplayMenu(this,box);
     const close=()=>{box.destroy();this._shopModal=null;this.updateHud?.()};
     const shade=this.add.rectangle(W/2,H/2,W,H,0x102419,.8).setInteractive();box.add(shade);
     shade.on('pointerdown',close);
@@ -1051,7 +1066,7 @@ function install(){
       Campaign.abandon();save=Campaign.read();
       const done=new Set(save.done||[]),highest=Campaign.unlocked(save);
       const defaults=[
-        [291,734,1.43],[433,785,1.56],[531,858,1.48],[660,923,1.56],[816,926,1.28],
+        [291,734,1.43],[433,785,1.56],[531,858,1.48],[660,870,1.56],[816,873,1.28],
         [190,388,1.72],[317,400,1.48],[406,450,1.40],[464,531,1.48],[553,605,1.12],
         [692,608,1.72],[736,453,1.56],[851,573,1.48],[971,564,1.56],[1117,580,1.20],
         [1238,540,1.72],[1316,440,1.40],[1582,322,1.48],[1219,335,1.56],[1077,298,1.12],
@@ -1059,13 +1074,9 @@ function install(){
         [1385,690,1.40],[1504,681,1.40],[1619,633,1.40],[1721,577,1.32],[1784,463,1.26]
       ];
       const LAYOUT_KEY='berries_map_layout_v2';
-      let stored=[];try{stored=JSON.parse(localStorage.getItem(LAYOUT_KEY)||'[]')}catch{}
-      const layout=defaults.map((base,index)=>({
-        x:Number(stored[index]?.x??base[0]),y:Number(stored[index]?.y??base[1]),
-        scale:Number(stored[index]?.scale??base[2])
-      }));
-      // Opt-in visual map editor. Normal players never enter this mode.
-      const editor=new URLSearchParams(window.location.search).get('mapEditor')==='1';
+      // Production candidate never exposes the developer-only map editor or stale edited positions.
+      const layout=defaults.map(base=>({x:base[0],y:base[1],scale:base[2]}));
+      const editor=false;
       const nodes=[];let selected=null,selection=null,status=null;
       if(!editor){
         const topLevelPanel=fit(this.add.image(1560,76,'map_level_panel'),470,150).setDepth(40);
@@ -1084,7 +1095,7 @@ function install(){
         const timer=this.add.text(timerPanel.x+.11*timerPanel.displayWidth,timerPanel.y+.04*timerPanel.displayHeight,'',{...footerStyle,fontSize:'21px'}).setOrigin(.5).setDepth(41);
         const shop=this.add.text(1693,1006,'',{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
         this.add.zone(1640,1006,520,140).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openShop());
-        const refreshTimer=lifeTimer(this,timerPanel,timer);
+        const refreshTimer=lifeTimer(this,timerPanel,timer,true);
         let pending=false;
         this.add.zone(1100,1006,390,140).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',async()=>{
           if(pending||Campaign.read().lives!==0)return;pending=true;timer.setText('ЗАГРУЗКА…');

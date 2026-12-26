@@ -5,6 +5,27 @@ const state={ysdk:null,player:null,payments:null,ready:false,gameplayActive:fals
 let queued=null,saveTimer=null,saving=false,cloudRead=null,purchaseRestore=null,pendingRetry=null;
 const savedTokens=new Set();
 let playerChanged=false,loadedPlayerID=null;
+// Bound SDK discovery/read requests, never a payment dialog, write or consume.
+const NETWORK_MS=5000,SDK_INIT_MS=8000,STARTUP_PENDING_MS=6000;
+function bounded(promise,ms=NETWORK_MS){
+ let timer;
+ return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{
+  timer=setTimeout(()=>reject(new Error('SDK network timeout')),ms);
+ })]).finally(()=>clearTimeout(timer));
+}
+let playerPromise=null,readyRequested=false;
+function signalReady(){
+ if(!readyRequested||state.ready||typeof state.ysdk?.features?.LoadingAPI?.ready!=='function')return;
+ try{state.ysdk.features.LoadingAPI.ready();state.ready=true}catch(e){console.warn(e)}
+}
+function getPlayer(){
+ if(state.player)return Promise.resolve(state.player);
+ if(!state.ysdk||typeof state.ysdk.getPlayer!=='function')return Promise.resolve(null);
+ if(!playerPromise)playerPromise=bounded(state.ysdk.getPlayer()).then(player=>(state.player=player)).catch(e=>{
+  console.warn('[Yandex] local save mode',e);return null;
+ }).finally(()=>{playerPromise=null});
+ return playerPromise;
+}
 let languageReadyResolve;
 const languageReadyPromise=new Promise(resolve=>{languageReadyResolve=resolve});
 function languageReady(){init();return languageReadyPromise}
@@ -35,7 +56,7 @@ async function init(){
  state.initPromise=(async()=>{
   if(!window.YaGames?.init){languageReadyResolve();return null}
   try{
-   state.ysdk=await window.YaGames.init();
+   state.ysdk=await bounded(window.YaGames.init(),SDK_INIT_MS);
    // Read the portal language during launch, before the first playable scene.
    // The current release contains RU assets only; unsupported languages fall back to RU.
    const detected=String(state.ysdk.environment?.i18n?.lang||'ru').toLowerCase().split('-')[0];
@@ -45,13 +66,14 @@ async function init(){
    languageReadyResolve();
    state.ysdk.on?.('game_api_pause',()=>window.BerriesLifecycle.set('platform',true));
    state.ysdk.on?.('game_api_resume',()=>window.BerriesLifecycle.set('platform',false));
-   try{state.player=await state.ysdk.getPlayer()}catch(e){console.warn('[Yandex] local save mode',e)}
+   // Start player discovery, but do not delay language, GameReady or gameplay signals.
+   getPlayer();signalReady();
    return state.ysdk;
   }catch(e){languageReadyResolve();console.warn('[Yandex] standalone mode',e);return null}
- })();return state.initPromise;
+ })().then(value=>{if(!value)state.initPromise=null;return value});return state.initPromise;
 }
-async function loadingReady(){await init();if(state.ready)return;state.ready=true;(()=>{try{state.ysdk?.features?.LoadingAPI?.ready()}catch(e){console.warn(e)}})()}
-async function gameplayStart(){await init();if(state.gameplayActive||window.BerriesLifecycle.paused||!window.__berriesGameplayShouldRun)return;state.gameplayActive=true;(()=>{try{state.ysdk?.features?.GameplayAPI?.start()}catch(e){console.warn(e)}})()}
+async function loadingReady(){readyRequested=true;await init();signalReady()}
+async function gameplayStart(){await init();if(!state.ysdk||state.gameplayActive||window.BerriesLifecycle.paused||!window.__berriesGameplayShouldRun)return;state.gameplayActive=true;(()=>{try{state.ysdk?.features?.GameplayAPI?.start()}catch(e){console.warn(e)}})()}
 async function gameplayStop(){await init();if(!state.gameplayActive)return;state.gameplayActive=false;(()=>{try{state.ysdk?.features?.GameplayAPI?.stop()}catch(e){console.warn(e)}})()}
 function ensureCloud(){
  if(playerChanged)return Promise.resolve(false);
@@ -60,10 +82,10 @@ function ensureCloud(){
  cloudRead=(async()=>{
   await init();
   try{
-   if(!state.player&&state.ysdk)state.player=await state.ysdk.getPlayer();
+   if(!state.player&&state.ysdk)await getPlayer();
    if(!state.player)return false;
    loadedPlayerID=state.player.getUniqueID?.()||null;
-   const data=await state.player.getData(['berries']);
+   const data=await bounded(state.player.getData(['berries']));
    if(!await samePlayer())return false;
    const remote=data?.berries;
    // Do not merge a newer local snapshot over a cloud purchase ledger it lacks.
@@ -81,7 +103,11 @@ function ensureCloud(){
 async function restoreCampaign(){
  const loaded=await ensureCloud();
  if(!loaded){window.BerriesCampaign.read();return false}
- await restorePurchases();return true;
+ // Restore pending payments before gameplay when quick; if slow, allow play.
+ // The original operation stays serialized in purchaseRestore: never cancel or
+ // start another write/consume while it is in flight.
+ try{await bounded(restorePurchases(),STARTUP_PENDING_MS)}catch(e){console.warn('[Yandex] pending restore continues in background',e)}
+ return true;
 }
 function saveCloudData(data){
  if(!state.cloudLoaded||!state.player)return false;
@@ -103,16 +129,16 @@ async function flushCloud(){
 }
 async function getPayments(){
  await init();if(!state.ysdk||typeof state.ysdk.getPayments!=='function')return null;if(state.payments)return state.payments;
- if(!state.paymentsPromise)state.paymentsPromise=Promise.resolve().then(()=>state.ysdk.getPayments()).then(value=>(state.payments=value)).catch(e=>{console.warn('[Yandex] purchases unavailable',e);return null}).finally(()=>{state.paymentsPromise=null});
+ if(!state.paymentsPromise)state.paymentsPromise=Promise.resolve().then(()=>bounded(state.ysdk.getPayments())).then(value=>(state.payments=value)).catch(e=>{console.warn('[Yandex] purchases unavailable',e);return null}).finally(()=>{state.paymentsPromise=null});
  return state.paymentsPromise;
 }
-async function getPurchaseCatalog(){const payments=await getPayments();if(!payments)return [];try{return await payments.getCatalog()}catch(e){console.warn('[Yandex] catalog unavailable',e);return []}}
+async function getPurchaseCatalog(){const payments=await getPayments();if(!payments)return [];try{return await bounded(payments.getCatalog())}catch(e){console.warn('[Yandex] catalog unavailable',e);return []}}
 async function samePlayer(){
  if(playerChanged||!state.player)return false;
  const identity=loadedPlayerID;
  if(!identity)return true; // Older SDK/test doubles: keep the original player object.
  try{
-  const fresh=await state.ysdk.getPlayer();
+  const fresh=await bounded(state.ysdk.getPlayer());
   if(fresh?.getUniqueID?.()===identity)return true;
   // Authentication/account changed during payment. Retain the platform token;
   // never bind its grant or consume to a different player's loaded cloud state.
@@ -144,7 +170,7 @@ async function creditPurchase(purchase,payments){
 }
 async function restorePending(payments){
  if(!await samePlayer())return {restored:[],complete:false};
- const list=Array.from(await payments.getPurchases()),restored=[];let complete=true;
+ const list=Array.from(await bounded(payments.getPurchases())),restored=[];let complete=true;
  for(const purchase of list){
   const result=await creditPurchase(purchase,payments);
   if(result.ok)restored.push(result.productID);
