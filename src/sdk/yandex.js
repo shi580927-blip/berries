@@ -2,7 +2,9 @@
 'use strict';
 const REWARDED_COOLDOWN_MS=2*60*1000,REWARDED_AT_KEY='berries_rewarded_last_at';
 const state={ysdk:null,player:null,payments:null,ready:false,gameplayActive:false,initPromise:null,paymentsPromise:null,purchasePromise:null,cloudLoaded:false,adPromise:null,rewardedBlock:{reason:null,remainingMs:0},language:{detected:null,supported:['ru'],current:'ru'}};
-let queued=null,saveTimer=null,saving=false;
+let queued=null,saveTimer=null,saving=false,cloudRead=null,purchaseRestore=null,pendingRetry=null;
+const savedTokens=new Set();
+let playerChanged=false,loadedPlayerID=null;
 let languageReadyResolve;
 const languageReadyPromise=new Promise(resolve=>{languageReadyResolve=resolve});
 function languageReady(){init();return languageReadyPromise}
@@ -51,15 +53,35 @@ async function init(){
 async function loadingReady(){await init();if(state.ready)return;state.ready=true;(()=>{try{state.ysdk?.features?.LoadingAPI?.ready()}catch(e){console.warn(e)}})()}
 async function gameplayStart(){await init();if(state.gameplayActive||window.BerriesLifecycle.paused||!window.__berriesGameplayShouldRun)return;state.gameplayActive=true;(()=>{try{state.ysdk?.features?.GameplayAPI?.start()}catch(e){console.warn(e)}})()}
 async function gameplayStop(){await init();if(!state.gameplayActive)return;state.gameplayActive=false;(()=>{try{state.ysdk?.features?.GameplayAPI?.stop()}catch(e){console.warn(e)}})()}
+function ensureCloud(){
+ if(playerChanged)return Promise.resolve(false);
+ if(state.cloudLoaded)return Promise.resolve(true);
+ if(cloudRead)return cloudRead;
+ cloudRead=(async()=>{
+  await init();
+  try{
+   if(!state.player&&state.ysdk)state.player=await state.ysdk.getPlayer();
+   if(!state.player)return false;
+   loadedPlayerID=state.player.getUniqueID?.()||null;
+   const data=await state.player.getData(['berries']);
+   if(!await samePlayer())return false;
+   const remote=data?.berries;
+   // Do not merge a newer local snapshot over a cloud purchase ledger it lacks.
+   const local=window.BerriesCampaign.restore(remote);
+   const remoteTokens=Array.isArray(remote?.purchaseTokens)?remote.purchaseTokens:[];
+   if(remoteTokens.some(token=>!local.purchaseTokens?.includes(token))){
+    console.warn('[Yandex] conflicting purchase ledgers; cloud write protected');return false;
+   }
+   remoteTokens.forEach(token=>savedTokens.add(token));
+   state.cloudLoaded=true;
+   saveCloudData(local);return true;
+  }catch(e){console.warn('[Yandex] cloud read failed; remote save protected',e);return false}
+ })().finally(()=>{cloudRead=null});return cloudRead;
+}
 async function restoreCampaign(){
- await init();
- if(!state.player){window.BerriesCampaign.read();return false}
- try{
-  const data=await state.player.getData(['berries']);
-  // Read the cloud before enabling any writes. A failed read must not erase remote progress.
-  window.BerriesCampaign.restore(data?.berries);state.cloudLoaded=true;
-  saveCloudData(window.BerriesCampaign.read());await restorePurchases();return true;
- }catch(e){console.warn('[Yandex] cloud read failed; remote save protected',e);window.BerriesCampaign.read();return false}
+ const loaded=await ensureCloud();
+ if(!loaded){window.BerriesCampaign.read();return false}
+ await restorePurchases();return true;
 }
 function saveCloudData(data){
  if(!state.cloudLoaded||!state.player)return false;
@@ -74,39 +96,85 @@ async function flushCloud(){
  if(!state.cloudLoaded||!state.player)return false;
  saving=true;const data=queued;queued=null;
  let ok=false;
- try{await state.player.setData({berries:data},true);ok=true}
+ try{await state.player.setData({berries:data},true);savedTokens.clear();for(const token of (data.purchaseTokens||[]))savedTokens.add(token);ok=true}
  catch(e){if(!queued)queued=data;console.warn('[Yandex] cloud write queued for retry',e)}
  finally{saving=false;if(queued&&!saveTimer)saveTimer=setTimeout(flushCloud,5000)}
  return ok;
 }
 async function getPayments(){
- await init();if(!state.ysdk)return null;if(state.payments)return state.payments;
- if(!state.paymentsPromise)state.paymentsPromise=state.ysdk.getPayments().then(value=>(state.payments=value)).catch(e=>{console.warn('[Yandex] purchases unavailable',e);return null}).finally(()=>{state.paymentsPromise=null});
+ await init();if(!state.ysdk||typeof state.ysdk.getPayments!=='function')return null;if(state.payments)return state.payments;
+ if(!state.paymentsPromise)state.paymentsPromise=Promise.resolve().then(()=>state.ysdk.getPayments()).then(value=>(state.payments=value)).catch(e=>{console.warn('[Yandex] purchases unavailable',e);return null}).finally(()=>{state.paymentsPromise=null});
  return state.paymentsPromise;
 }
 async function getPurchaseCatalog(){const payments=await getPayments();if(!payments)return [];try{return await payments.getCatalog()}catch(e){console.warn('[Yandex] catalog unavailable',e);return []}}
-async function creditPurchase(purchase){
+async function samePlayer(){
+ if(playerChanged||!state.player)return false;
+ const identity=loadedPlayerID;
+ if(!identity)return true; // Older SDK/test doubles: keep the original player object.
+ try{
+  const fresh=await state.ysdk.getPlayer();
+  if(fresh?.getUniqueID?.()===identity)return true;
+  // Authentication/account changed during payment. Retain the platform token;
+  // never bind its grant or consume to a different player's loaded cloud state.
+  playerChanged=true;state.cloudLoaded=false;queued=null;
+  clearTimeout(saveTimer);saveTimer=null;savedTokens.clear();
+  return false;
+ }catch(e){console.warn('[Yandex] player identity unavailable',e);return false}
+}
+function retryPending(){
+ if(pendingRetry)return;
+ pendingRetry=setTimeout(()=>{pendingRetry=null;restorePurchases();},5000);
+}
+async function creditPurchase(purchase,payments){
  const productID=purchase?.productID,purchaseToken=purchase?.purchaseToken;
- const result=window.BerriesCampaign?.grantPurchase?.(productID,purchaseToken);if(!result?.ok)return {ok:false,reason:'unknown_product'};
- saveCloudData(window.BerriesCampaign.read());const saved=await flushCloud();if(!saved)return {ok:false,reason:'save_pending'};
- const payments=await getPayments();
+ if(typeof purchaseToken!=='string'||!purchaseToken||!window.BerriesCampaign?.ROYAL_PRODUCTS?.[productID])return {ok:false,reason:'unknown_product'};
+ if(!state.cloudLoaded||!state.player||!await samePlayer())return {ok:false,reason:'save_pending'};
+ const result=window.BerriesCampaign.grantPurchase(productID,purchaseToken);
+ if(!result?.ok)return {ok:false,reason:'unknown_product'};
+ // Consume only after this exact token is present in an acknowledged cloud snapshot.
+ if(!savedTokens.has(purchaseToken)){
+  if(!saveCloudData(window.BerriesCampaign.read())||!await flushCloud()||!savedTokens.has(purchaseToken)){
+   retryPending();return {ok:false,reason:'save_pending'};
+  }
+ }
+ if(!await samePlayer())return {ok:false,reason:'save_pending'};
  try{await payments.consumePurchase(purchaseToken)}
- catch(e){console.warn('[Yandex] purchase confirmation queued for retry',e);return {ok:false,reason:'confirm_pending'}}
+ catch(e){console.warn('[Yandex] consume pending',e);retryPending();return {ok:false,reason:'confirm_pending'}}
  return {ok:true,duplicate:result.duplicate,productID};
 }
-async function restorePurchases(){
- const payments=await getPayments();if(!payments||!state.player)return [];
- try{const list=await payments.getPurchases();const restored=[];for(const purchase of list){const result=await creditPurchase(purchase);if(result.ok)restored.push(result.productID)}return restored}
- catch(e){console.warn('[Yandex] pending purchases check failed',e);return []}
+async function restorePending(payments){
+ if(!await samePlayer())return {restored:[],complete:false};
+ const list=Array.from(await payments.getPurchases()),restored=[];let complete=true;
+ for(const purchase of list){
+  const result=await creditPurchase(purchase,payments);
+  if(result.ok)restored.push(result.productID);
+  else complete=false;
+ }
+ return {restored,complete};
+}
+function restorePurchases(){
+ if(state.purchasePromise)return Promise.resolve([]);
+ if(purchaseRestore)return purchaseRestore;
+ purchaseRestore=(async()=>{
+  const payments=await getPayments();
+  if(!payments||!await ensureCloud())return [];
+  try{return (await restorePending(payments)).restored}
+  catch(e){console.warn('[Yandex] pending purchases check failed',e);return []}
+ })().finally(()=>{purchaseRestore=null});return purchaseRestore;
 }
 function purchaseProduct(productID){
  if(state.purchasePromise)return state.purchasePromise;
  state.purchasePromise=(async()=>{
   if(!window.BerriesCampaign?.ROYAL_PRODUCTS?.[productID])return {ok:false,reason:'unknown_product'};
-  const payments=await getPayments();if(!payments||!state.player||!state.cloudLoaded)return {ok:false,reason:'unavailable'};
+  if(purchaseRestore)await purchaseRestore;
+  const payments=await getPayments();if(!payments||!await ensureCloud()||!await samePlayer())return {ok:false,reason:'unavailable'};
   window.BerriesLifecycle.set('purchase',true);await gameplayStop();
-  try{const purchase=await payments.purchase({id:productID});return await creditPurchase(purchase)}
-  catch(e){console.warn('[Yandex] purchase cancelled or failed',e);return {ok:false,reason:'cancelled'}}
+  try{
+   // Recover pending payments before opening another payment dialog.
+   if(!(await restorePending(payments)).complete)return {ok:false,reason:'save_pending'};
+   const purchase=await payments.purchase({id:productID});
+   return await creditPurchase(purchase,payments);
+  }catch(e){console.warn('[Yandex] purchase cancelled or failed',e);return {ok:false,reason:'cancelled'}}
   finally{window.BerriesLifecycle.set('purchase',false);if(window.__berriesGameplayShouldRun)gameplayStart()}
  })().finally(()=>{state.purchasePromise=null});return state.purchasePromise;
 }
@@ -137,8 +205,10 @@ function showRewardedVideo(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushCloud()});
 window.addEventListener('pagehide',flushCloud);
+window.addEventListener('online',()=>restorePurchases());
 window.BerriesYandex={init,languageReady,loadingReady,gameplayStart,gameplayStop,restoreCampaign,saveCloudData,flushCloud,showRewardedVideo,getPurchaseCatalog,purchaseProduct,restorePurchases,rewardedCooldownRemaining,rewardedCooldownLabel,rewardedOfferEligible,REWARDED_COOLDOWN_MS,
  get rewardedBlock(){const remaining=rewardedCooldownRemaining();return remaining>0?{reason:'cooldown',remainingMs:remaining}:{...state.rewardedBlock,remainingMs:0}},
  get language(){return {...state.language,supported:[...state.language.supported]}},
  get sdk(){return state.ysdk},get player(){return state.player}};
 })();
+

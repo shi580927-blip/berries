@@ -614,9 +614,9 @@ function install(){
           this.fx?.reward?.();setStatus(successText);
           this.updateHud?.();this.refreshLifeDisplay?.();this.refreshBoosters?.();
         }else if(result.reason==='save_pending'){
-          setStatus('Покупка сохранена. Начисление завершится после восстановления сети');
+          setStatus('Есть незавершённая покупка. Повторно платить не нужно');
         }else if(result.reason==='confirm_pending'){
-          setStatus('Награда начислена. Подтверждение завершится при следующем запуске');
+          setStatus('Награда начислена. Подтверждение будет повторено');
         }else if(result.reason==='unavailable'){
           setStatus('Покупки временно недоступны');
         }else{
@@ -1128,7 +1128,9 @@ function install(){
           fontFamily:'BerriesDigits',fontSize:(major?31:27)+'px',fontStyle:'bold',
           color:completed?'#794423':'#fff5df',stroke:completed?'#ffefb5':'#633452',strokeThickness:1.2,
           shadow:{offsetX:0,offsetY:1,color:'rgba(45,20,35,.3)',blur:1,fill:true}
-        }).setOrigin(.5).setResolution(3);
+        }).setOrigin(.5);
+        // Phaser's post-create setResolution(3) inflates text bounds on some browsers.
+        // Canvas scaling already accounts for the display size; keep default resolution.
         number.y-=number.height*.1;
         const node=this.add.container(q.x,q.y,[button,number]).setDepth(5).setSize(size,size).setScale(q.scale*mobileScale);
         node.setData({level:n,size,number});nodes.push(node);

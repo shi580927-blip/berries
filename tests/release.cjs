@@ -17,12 +17,12 @@ life.set('hidden',false);assert(!life.paused);assert(scene.input.enabled);assert
  let resolved=false;const wait=life.wait(100).then(()=>resolved=true);life.set('ad',true);time=200;timers.shift()();await Promise.resolve();assert(!resolved);life.set('ad',false);time=301;timers.shift()();await wait;assert(resolved);
  let adOptions,adCalls=0,writes=0,restoreCalls=0,readFails=false,reasons=new Set();
  const platform={environment:{i18n:{lang:'de'}},on(){},getPlayer:async()=>({getData:async()=>{if(readFails)throw Error('offline');return{berries:remote}},setData:async()=>writes++}),adv:{showRewardedVideo:o=>{adCalls++;adOptions=o}},features:{GameplayAPI:{start(){},stop(){}},LoadingAPI:{ready(){}}}};
- const sdkContext={console:{warn(){}},setTimeout:()=>1,clearTimeout(){},JSON,navigator:{language:'en'},document:{addEventListener(){}},window:{addEventListener(){},YaGames:{init:async()=>platform},BerriesLifecycle:{set:(r,v)=>v?reasons.add(r):reasons.delete(r),get paused(){return reasons.size>0}},BerriesCampaign:{restore(){restoreCalls++},read:()=>initial}}};
+ const adStorage=new Map();const sdkContext={localStorage:{getItem:k=>adStorage.get(k)||null,setItem:(k,v)=>adStorage.set(k,String(v))},console:{warn(){}},setTimeout:()=>1,clearTimeout(){},JSON,navigator:{language:'en'},document:{addEventListener(){}},window:{addEventListener(){},__berriesGame:{scene:{keys:{Map:{scene:{isActive:()=>true}}}}},YaGames:{init:async()=>platform},BerriesLifecycle:{set:(r,v)=>v?reasons.add(r):reasons.delete(r),get paused(){return reasons.size>0}},BerriesCampaign:{restore(){restoreCalls++;return initial},read:()=>({...initial,lives:0})}}};
  vm.runInNewContext(fs.readFileSync('src/sdk/yandex.js','utf8'),sdkContext);const sdk=sdkContext.window.BerriesYandex;
  assert.equal(sdk.saveCloudData(initial),false);await sdk.restoreCampaign();assert.equal(restoreCalls,1);await sdk.flushCloud();assert.equal(writes,1);assert.equal(sdk.language.current,'ru');assert.equal(sdk.language.detected,'de');
- let a=sdk.showRewardedVideo(),b=sdk.showRewardedVideo();assert.equal(a,b);for(let i=0;i<8;i++)await Promise.resolve();assert.equal(adCalls,1);assert(reasons.has('advertisement'));adOptions.callbacks.onClose();assert.equal(await a,false);assert(!reasons.size);
- a=sdk.showRewardedVideo();for(let i=0;i<8;i++)await Promise.resolve();adOptions.callbacks.onRewarded();adOptions.callbacks.onClose();assert.equal(await a,true);
- a=sdk.showRewardedVideo();for(let i=0;i<8;i++)await Promise.resolve();adOptions.callbacks.onError();assert.equal(await a,false);assert(!reasons.size);
+ let a=sdk.showRewardedVideo(),b=sdk.showRewardedVideo();assert.equal(a,b);for(let i=0;i<20;i++)await Promise.resolve();assert.equal(adCalls,1);assert(reasons.has('advertisement'));adOptions.callbacks.onClose();assert.equal(await a,false);assert(!reasons.size);
+ a=sdk.showRewardedVideo();for(let i=0;i<20;i++)await Promise.resolve();adOptions.callbacks.onRewarded();adOptions.callbacks.onClose();assert.equal(await a,true);
+ adStorage.delete('berries_rewarded_last_at');a=sdk.showRewardedVideo();for(let i=0;i<20;i++)await Promise.resolve();adOptions.callbacks.onError();assert.equal(await a,false);assert(!reasons.size);
  readFails=true;vm.runInNewContext(fs.readFileSync('src/sdk/yandex.js','utf8'),sdkContext);await sdkContext.window.BerriesYandex.restoreCampaign();assert.equal(sdkContext.window.BerriesYandex.saveCloudData(initial),false);
  const source=fs.readFileSync('src/vertical_slice.js','utf8');
  assert.doesNotThrow(()=>new Function(source),'vertical_slice.js must parse');
@@ -43,7 +43,9 @@ life.set('hidden',false);assert(!life.paused);assert(scene.input.enabled);assert
  assert(source.includes("result.booster||'hammer'"),'daily result must use booster icon');
  const stableSource=fs.readFileSync('src/runtime_stable_v10.js','utf8');
  assert(stableSource.includes("value.setText(`\${done}\\n/ \${g.need}`)"),'score/coin goal must render on two lines');
- const Sfx=new Function('window','localStorage','performance',source.slice(source.indexOf('class Sfx'),source.indexOf('const MUSIC_TRACKS'))+';return Sfx')({BerriesLifecycle:life},storage,{now:()=>clock});
+ const mapNumberBlock=stableSource.slice(stableSource.indexOf("const number=this.add.text(0,button.displayHeight*.07"),stableSource.indexOf("node.setData({level:n,size,number})"));
+ assert(mapNumberBlock.includes("fontFamily:'BerriesDigits'")&&!mapNumberBlock.includes(".setResolution(3)"),'map numerals must keep normal text resolution');
+ const Sfx=new Function('window','localStorage','performance','document',source.slice(source.indexOf('class Sfx'),source.indexOf('const MUSIC_TRACKS'))+';return Sfx')({BerriesLifecycle:life},storage,{now:()=>clock},{hidden:false});
  let playing=0;const sndScene={events:{once(){}},cache:{audio:{exists:()=>true}},sound:{add:()=>({isPlaying:false,play(){this.isPlaying=true;playing++},stop(){this.isPlaying=false},destroy(){}})}};
  const fx=new Sfx(sndScene);fx.iceBreak();clock+=150;fx.iceBreak();assert.equal(playing,2);fx.muted=true;clock+=150;fx.iceBreak();assert.equal(playing,2);assert(new Sfx(sndScene).muted);
  fx.muted=false;life.set('ad',true);clock+=150;fx.iceBreak();assert.equal(playing,2);life.set('ad',false);
