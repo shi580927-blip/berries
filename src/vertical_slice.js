@@ -51,6 +51,46 @@ function waitForTextureKeys(scene,keys){
  });
 }
 
+const DAILY_ROYAL_ART='assets/web/map/route-v1/';
+const DAILY_ROYAL_SHEET='route_chest_royal_anim',DAILY_ROYAL_TIMING=DAILY_ROYAL_SHEET+'_timing';
+function dailyRoyalTiming(scene){
+  if(!scene.textures.exists(DAILY_ROYAL_SHEET)||!scene.textures.exists('route_reward_frame')||!scene.cache.json.exists(DAILY_ROYAL_TIMING))return null;
+  const data=scene.cache.json.get(DAILY_ROYAL_TIMING);
+  if(!data||!Array.isArray(data.frames)||data.frames.length!==8||data.totalDurationMs!==1800||data.rewardRevealMs!==820)return null;
+  if(data.frames.some((f,i)=>f.index!==i||!Number.isFinite(f.durationMs)||f.durationMs<=0)||data.frames.reduce((a,f)=>a+f.durationMs,0)!==1800)return null;
+  return data;
+}
+// New map art is optional at startup: a slow/missing premium atlas must not strand Play.
+function ensureRoyalDailyAssets(scene,start=true){
+  if(dailyRoyalTiming(scene))return Promise.resolve(true);
+  if(window.__berriesDailyRoyalPromise)return window.__berriesDailyRoyalPromise;
+  if(scene._royalDailyLoadAttempted)return Promise.resolve(false);
+  scene._royalDailyLoadAttempted=true;
+  const promise=new Promise(resolve=>{
+    let timer,settled=false;
+    const finish=ok=>{
+      if(settled)return;settled=true;clearTimeout(timer);
+      scene.load.off('filecomplete',check);scene.load.off('complete',complete);
+      scene.load.off('loaderror',failed);scene.events.off('shutdown',cancel);resolve(ok);
+    };
+    const check=()=>{if(dailyRoyalTiming(scene))finish(true)};
+    const complete=()=>finish(!!dailyRoyalTiming(scene));
+    const failed=file=>{if([DAILY_ROYAL_SHEET,DAILY_ROYAL_TIMING,'route_reward_frame'].includes(file.key))finish(false)};
+    const cancel=()=>finish(false);
+    scene.load.on('filecomplete',check);scene.load.on('complete',complete);
+    scene.load.on('loaderror',failed);scene.events.once('shutdown',cancel);
+    timer=setTimeout(()=>finish(false),7500);
+    if(!scene.textures.exists(DAILY_ROYAL_SHEET))scene.load.spritesheet(DAILY_ROYAL_SHEET,DAILY_ROYAL_ART+'chest-royal-atlas.webp?v=route-v1',{frameWidth:640,frameHeight:640,endFrame:7});
+    if(!scene.cache.json.exists(DAILY_ROYAL_TIMING))scene.load.json(DAILY_ROYAL_TIMING,DAILY_ROYAL_ART+'chest-royal.json?v=route-v1');
+    if(!scene.textures.exists('route_reward_frame'))scene.load.image('route_reward_frame',DAILY_ROYAL_ART+'reward-frame.webp?v=route-v1');
+    if(start&&!scene.load.isLoading())scene.load.start();
+  });
+  window.__berriesDailyRoyalPromise=promise;
+  // A later Title scene can retry if the first asset request failed.
+  promise.then(ok=>{if(!ok&&window.__berriesDailyRoyalPromise===promise)window.__berriesDailyRoyalPromise=null});
+  return promise;
+}
+
 function ensureDailyAssets(scene){
   if(window.__berriesDailyAssetsPromise)return window.__berriesDailyAssetsPromise;
   window.__berriesDailyAssetsPromise=new Promise((resolve,reject)=>{
@@ -66,7 +106,9 @@ function ensureDailyAssets(scene){
     I('hammer','assets/boosters/booster_hammer.png');
     I('shuffle','assets/boosters/booster_shuffle.png');
     I('fan','assets/boosters/booster_fan.png');
-    if(!queued){window.__berriesDailyAssetsReady=true;resolve(true);return}
+    // Queue approved royal art with the existing daily loading stage only when relevant.
+    if(Campaign.dailyRewardAvailable?.())ensureRoyalDailyAssets(scene,false);
+    if(!queued){if(!scene.load.isLoading())scene.load.start();window.__berriesDailyAssetsReady=true;resolve(true);return}
     waitForTextureKeys(scene,imageKeys).then(()=>{window.__berriesDailyAssetsReady=true;resolve(true)},reject);
     if(!scene.load.isLoading())scene.load.start();
   });
@@ -353,6 +395,7 @@ if(!this.s.cache.audio.exists(key))return false;
 const now=this.s.time.now;
 if(kind!=='victory'&&repeatClassic){
   this.comboVoices??=new Set();
+  if(this.comboVoices.size>=2){const oldest=this.comboVoices.values().next().value;this.comboVoices.delete(oldest);oldest.stop();oldest.destroy()}
   const cue=this.s.sound.add(key,{volume:.46});
   this.comboVoices.add(cue);
   if(this.sound)this.sound.setVolume(this.volume*.30);
@@ -473,6 +516,8 @@ class Title extends Phaser.Scene{
 
       const reviewMap=window.BERRIES_PREVIEW===true&&window.BerriesRouteMap?.previewRequested(window.location.search);
       if(!reviewMap&&Campaign.dailyRewardAvailable?.()){
+        await ensureRoyalDailyAssets(this);
+        if(!this.scene.isActive())return;
         await transition.hide();
         this.showDailyReward(mapReady);
         return;
@@ -565,6 +610,8 @@ class Title extends Phaser.Scene{
 
   showDailyReward(mapReady){
     if(this._dailyRewardModal?.active)return;
+    const timing=dailyRoyalTiming(this);
+    if(timing){this.showRoyalDailyReward(mapReady,timing);return}
     const box=this.add.container(0,0).setDepth(80);this._dailyRewardModal=box;
     const shade=this.add.rectangle(W/2,H/2,W,H,0x102419,.84).setInteractive();box.add(shade);
     const panel=fit(this.add.image(W/2,H/2,'daily_popup'),1660,930).setInteractive();box.add(panel);
@@ -677,6 +724,119 @@ class Title extends Phaser.Scene{
 
         continueLabel.setText(window.BerriesI18n.t('common.next'));
         continueHit.setInteractive({useHandCursor:true}).once('pointerdown',()=>{this.fx.click();goNext()});
+      });
+    });
+  }
+
+  showRoyalDailyReward(mapReady,timing){
+    const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const box=this.add.container(0,0).setDepth(80).setData({dailyReward:true,art:'royal'});
+    this._dailyRewardModal=box;
+    const shade=this.add.rectangle(W/2,H/2,W,H,0x102419,.84).setInteractive();box.add(shade);
+    shade.on('pointerdown',(_p,_x,_y,event)=>event?.stopPropagation());
+    const panel=fit(this.add.image(W/2,H/2,'daily_popup'),1660,930);box.add(panel);
+    const at=(u,v)=>[panel.x+(u-.5)*panel.displayWidth,panel.y+(v-.5)*panel.displayHeight];
+    const label=(x,y,text,size,color='#fff3c8',stroke='#6b2e17')=>this.add.text(x,y,text,{fontFamily:FONT,fontSize:size+'px',fontStyle:'bold',color,stroke,strokeThickness:5,align:'center'}).setOrigin(.5,.5);
+    const fitLabel=(tx,width)=>{if(tx.width>width)tx.setScale(width/tx.width);return tx};
+    const title=fitLabel(label(...at(.5,.215),window.BerriesI18n.t('daily.title'),48),panel.displayWidth*.48);
+    const hint=fitLabel(label(...at(.5,.386),window.BerriesI18n.t('daily.hint'),36,'#6a3b20','#ffedb9'),panel.displayWidth*.62);
+    // The red choice plaque is not a button; only the three identical chests can claim.
+    const instruction=fitLabel(label(...at(.5,.854),window.BerriesI18n.t('daily.choose'),37),panel.displayWidth*.43);
+    box.add([title,hint,instruction]);
+    const rewards=Phaser.Utils.Array.Shuffle(['coins_100','booster_1','royal_bonus']);
+    const chests=[];let chosen=false,leaving=false;
+    const goNext=async(button,nextLabel)=>{
+      if(leaving)return;leaving=true;button.disableInteractive();this.fx.click();
+      if(!window.__berriesStartupReady&&nextLabel?.setText){nextLabel.setText(window.BerriesI18n.t('daily.openingMap'));fitLabel(nextLabel,250)}
+      await mapReady;
+      if(box.active&&this.scene.isActive())this.scene.start('Map');
+    };
+    const showResult=result=>{
+      // Clear choice art/tweens as one transaction; the persisted claim has already committed.
+      chests.forEach(item=>{item.bob?.stop();item.hit.disableInteractive();item.group.destroy()});
+      [panel,title,hint,instruction].forEach(item=>item.destroy());
+      if(!box.active)return;
+      const frame=fit(this.add.image(W/2,H/2,'route_reward_frame'),950,1000);box.add(frame);
+      const pos=(u,v)=>[frame.x+(u-.5)*frame.displayWidth,frame.y+(v-.5)*frame.displayHeight];
+      const resultTitle=fitLabel(label(...pos(.494,.137),window.BerriesI18n.t('daily.gift'),43,'#74381f','#fdebba'),frame.displayWidth*.48);
+      box.add(resultTitle);
+      const [cx,cy]=pos(.494,.567);
+      // The same anchor and eight frames as map chests, so the lid/gifts don't jump.
+      const sprite=fit(this.add.sprite(cx,cy,DAILY_ROYAL_SHEET,reduced?7:0),frame.displayWidth*.67,frame.displayHeight*.48).setOrigin(.5,.890625);
+      sprite.setData('dailyRewardFrame',reduced?7:0);box.add(sprite);
+      if(!reduced){
+        let atMs=0;
+        timing.frames.forEach((f,i)=>{
+          if(i)this.time.delayedCall(atMs,()=>{if(box.active&&sprite.active)sprite.setFrame(f.index).setData('dailyRewardFrame',i)});
+          atMs+=f.durationMs;
+        });
+      }
+      this.fx.chestOpen();
+      const parts=[];
+      if(result?.coins)parts.push({key:'ui_coin',value:'+'+result.coins});
+      if(result?.boosterCount&&result.booster)parts.push({key:result.booster,value:'+'+result.boosterCount});
+      const [ax,ay]=pos(.494,.75);
+      const amount=this.add.container(ax,ay).setAlpha(reduced?1:0).setData({dailyAmount:true});
+      const gap=20,between=46,children=[];
+      let total=0;
+      parts.forEach((part,i)=>{
+        const icon=fit(this.add.image(0,0,part.key),78,78);
+        const tx=label(0,0,part.value,64,'#ffe8a6','#542c22');
+        const w=icon.displayWidth+gap+tx.width;
+        children.push({icon,tx,w});total+=w+(i?between:0);
+      });
+      const limit=frame.displayWidth*.71;
+      const scale=total?Math.min(1,limit/total):1;
+      let left=-total/2;
+      for(const row of children){
+        row.icon.x=left+row.icon.displayWidth/2;row.tx.x=left+row.icon.displayWidth+gap+row.tx.width/2;
+        amount.add([row.icon,row.tx]);left+=row.w+between;
+      }
+      amount.setScale(scale);box.add(amount);
+      // Label and hit area share the same exact centre on the painted gold button.
+      const [btnX,btnY]=pos(.494,.928);
+      const next=fitLabel(label(btnX,btnY,window.BerriesI18n.t('common.next'),47),frame.displayWidth*.31);
+      const hit=this.add.zone(btnX,btnY,frame.displayWidth*.33,frame.displayHeight*.105).setData({dailyAction:'continue'});
+      const [closeX,closeY]=pos(.94,.19);
+      const exit=this.add.zone(closeX,closeY,78,78).setData({dailyAction:'dismiss'});
+      next.setAlpha(.5);box.add([next,hit,exit]);
+      const reveal=()=>{
+        if(!box.active)return;
+        if(!reduced)this.tweens.add({targets:amount,alpha:1,duration:280,ease:'Sine.out'});
+        else amount.setAlpha(1);
+      };
+      const enable=()=>{
+        if(!box.active)return;
+        next.setAlpha(1);hit.setInteractive({useHandCursor:true}).once('pointerdown',()=>goNext(hit,next));
+        exit.setInteractive({useHandCursor:true}).once('pointerdown',()=>goNext(exit,next));
+      };
+      if(reduced){reveal();enable()}
+      else{
+        this.time.delayedCall(timing.rewardRevealMs,reveal);
+        // Preserve the approved last-frame pose; no navigation/skip before the actual reward appears.
+        this.time.delayedCall(timing.totalDurationMs,enable);
+      }
+    };
+    [.25,.5,.75].forEach((u,index)=>{
+      const [x,y]=at(u,.617),group=this.add.container(x,y);
+      const chest=fit(this.add.sprite(0,0,DAILY_ROYAL_SHEET,0),440,440).setOrigin(.5,.592);
+      const hit=this.add.zone(0,0,310,305).setInteractive({useHandCursor:true}).setData({dailyAction:'choose',index});
+      group.add([chest,hit]);box.add(group);
+      const bob=reduced?null:this.tweens.add({targets:group,y:y-9,duration:1080+index*100,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+      chests.push({group,hit,bob});
+      hit.once('pointerdown',()=>{
+        if(chosen||leaving||!box.active)return;chosen=true;
+        chests.forEach(item=>{item.hit.disableInteractive();item.bob?.stop()});
+        const receipt=Campaign.claimDailyReward?.(rewards[index]);
+        if(!receipt?.ok){
+          // A concurrent already-claimed day can still return to the existing map.
+          goNext(hit);return;
+        }
+        window.BerriesPlatform?.flushProgress?.();
+        if(reduced){showResult(receipt);return}
+        // Selected chest steps forward while the other two melt away; opening starts after this short move.
+        for(const item of chests)if(item.group!==group)this.tweens.add({targets:item.group,alpha:0,scale:.82,duration:190,ease:'Sine.in'});
+        this.tweens.add({targets:group,x:W/2,y:H*.53,scale:1.13,duration:200,ease:'Sine.out',onComplete:()=>{if(box.active)showResult(receipt)}});
       });
     });
   }

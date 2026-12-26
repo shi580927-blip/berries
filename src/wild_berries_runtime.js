@@ -31,7 +31,7 @@
      this.jumpClock=0;this.wildFrozen=false;
      // Never mutate shared campaign layouts or run legacy every-resolve madness.
      if(this.berryMode==='wild'){
-       // Wild-only board geometry/goals remove ice; the optional freeze power-up is separate.
+       // Restore established wild ice/layout goals; the jump pause is a separate optional booster.
        this.cfg=C.wildLevel(this.no);
      }else{
        const normal=[1,2,11,4,16,6,3,21,9,10,5,12,13,14,15,7,17,18,19,20,8,22,23,24,25,26,27,28,29,30];
@@ -60,7 +60,7 @@
      if(!this.freezeButton?.im?.active)return;
      const a=C.read().active,frozen=(a?.id===this.attemptId?a.freezeLeft:0)||0;
      this.wildFrozen=frozen>0;
-     this.freezeButton.tx.setText(frozen?'Лёд · '+frozen:this.no===4&&!C.read().wildTutorialUsed?'Проба льда':'Лёд · '+C.FREEZE_PRICE);
+     this.freezeButton.tx.setText(frozen?'Заморозка ягод\n'+frozen+' ход.':this.no===4&&!C.read().wildTutorialUsed?'Заморозка ягод\nПроба бесплатно':'Заморозка ягод\n'+C.FREEZE_PRICE+' монет');
      this.freezeButton.im.setAlpha(frozen?.55:1);
    };
    p.hopWildBerry=function(sprite,target){
@@ -81,16 +81,31 @@
      const box=this.add.container(0,0).setDepth(100);this._wildModal=box;
      const close=()=>{if(!box.active)return;box.destroy();this._wildModal=null;this.busy=false;this.scheduleHint?.()};
      box.add(this.add.rectangle(W/2,H/2,W,H,0x071d19,.72).setInteractive().on('pointerdown',close));
-     box.add(this.add.rectangle(W/2,H/2,900,450,0x173d36,.99).setStrokeStyle(5,0xc9e8ef).setInteractive());
-     const text=label(this,W/2,430,'Заморозить дикие ягоды\nна '+C.FREEZE_TURNS+' ходов?',35);box.add(text);
+     // Same warm gilded, purple-accented visual language as the Royal guide.
+     const panel=this.add.graphics();
+     panel.fillStyle(0x110b1b,.58).fillRoundedRect(396,250,1146,608,46);
+     panel.fillStyle(0x312047,1).fillRoundedRect(385,235,1150,600,46);
+     panel.lineStyle(8,0xffd184,1).strokeRoundedRect(385,235,1150,600,46);
+     panel.fillStyle(0xffedc4,1).fillRoundedRect(406,256,1108,558,36);
+     panel.lineStyle(3,0xbc823e,1).strokeRoundedRect(406,256,1108,558,36);
+     panel.fillStyle(0x633985,1).fillRoundedRect(433,278,1054,88,24);
+     panel.lineStyle(4,0xe7ba68,1).strokeRoundedRect(433,278,1054,88,24);
+     panel.fillStyle(0xd5a45a,.28).fillCircle(592,517,152);
+     panel.lineStyle(5,0xc58b3e,.88).strokeCircle(592,517,152);
+     box.add(panel);
+     const block=this.add.zone(W/2,H/2,1150,600).setInteractive();box.add(block);block.on('pointerdown',(_p,_x,_y,event)=>event?.stopPropagation?.());
+     box.add(label(this,W/2,322,'Заморозка ягод · '+C.FREEZE_TURNS+' ходов',43));
+     box.add(fit(this.add.image(592,517,'king_point'),272,275));
+     const copy=(x,y,text,size,wrap)=>this.add.text(x,y,text,{fontFamily:FONT,fontSize:size+'px',fontStyle:'bold',color:'#55321f',align:'center',lineSpacing:8,wordWrap:{width:wrap,useAdvancedWrap:true}}).setOrigin(.5);
+     const detail=copy(1040,480,'Остановятся только самостоятельные прыжки.\nЛёд на поле останется, ручная игра продолжится.',34,726);box.add(detail);
      const free=this.no===4&&!C.read().wildTutorialUsed;
-     const description=label(this,W/2,535,free?'Первая проба — бесплатно':'Стоимость: '+C.FREEZE_PRICE+' игровых монет',27);box.add(description);
-     const cancel=button(this,740,650,'Отмена',close,300,95);
-     const confirm=button(this,1180,650,free?'Попробовать':'Заморозить',()=>{
+     const description=copy(1040,600,free?'Первая проба — бесплатно':'Стоимость: '+C.FREEZE_PRICE+' игровых монет',31,700);box.add(description);
+     const cancel=button(this,740,721,'Отмена',close,340,104);cancel.tx.setFontSize(32);
+     const confirm=button(this,1180,721,free?'Попробовать':'Заморозить',()=>{
        const result=C.freezeWild(this.attemptId);
        if(!result.ok){description.setText(result.reason==='coins'?'Не хватает монет. Можно продолжать без заморозки.':'Сейчас заморозка недоступна');return;}
        close();this.updateHud();this.fx?.reward?.();
-     },350,95);box.add([cancel.im,cancel.tx,confirm.im,confirm.tx]);
+     },390,104);confirm.tx.setFontSize(32);box.add([cancel.im,cancel.tx,confirm.im,confirm.tx]);
    };
    p.create=function createWild(){
      this._wildTurnInProgress=false;this._wildModal=null;this._wildJumpCount=0;this.freezeButton=null;
@@ -105,7 +120,7 @@
 
      if(this.berryMode==='wild'){
      this.freezeButton=button(this,1650,970,'',()=>this.openWildFreeze(),430,100);
-     this.freezeButton.tx.setFontSize(23);
+     this.freezeButton.tx.setFontSize(30);
      this.freezeButton.im.setName('wild-freeze');
      }
      this.time.addEvent({delay:1400,loop:true,callback:()=>{
@@ -116,8 +131,7 @@
        }));
      }});
      this.updateWildHud();
-     if(this.no===2)notice(this,'Каждые три хода ягоды прыгают!');
-     if(this.no===4&&!C.read().wildTutorialUsed)notice(this,'Попробуйте бесплатную заморозку — кнопка со снежинкой справа.');
+     // Contextual King tutorial is provided by onboarding.js (once, with replay).
    };
    p.endCheck=function(){if(!this._wildTurnInProgress)return originalEnd.call(this);};
    p.swap=async function swapWild(a,b){

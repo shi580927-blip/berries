@@ -731,7 +731,8 @@ function install(){
       if(!window.BerriesPlatform.capabilities.rewarded){doubleAd.disableInteractive();adStatus.setText(window.BerriesI18n.t('result.noDouble'))}
       hit(.5,.899,.55,.13,()=>{
         const next=Campaign.LEVELS[this.no+1]?this.no+1:null;
-        if(next)this.scene.start('Play',{n:next});else this.scene.start('Map');
+        if(window.BerriesOnboarding?.shouldReturnToMap(Campaign.read(),this.no))this.scene.start('Map');
+        else if(next)this.scene.start('Play',{n:next});else this.scene.start('Map');
       });
     }else{
       const continueAd=hit(.5,.697,.74,.16,async area=>{
@@ -792,12 +793,160 @@ function install(){
   p.burst=function(x,y,color=0xffe36d,n=8){
     this.fxBits(x,y,[color,0xfff4c3,0xffbb54],Math.min(n,14),70);
   };
-  // One readable badge, outside the board and below the character.
-  // Refresh it on a longer cascade instead of stacking translucent words.
-  p.comboCelebration=function(chain){
+  // Premium berry fireworks: two/four/six distinct spherical splashes and glowing arcs.
+  // The entire layer is decorative. It never owns cells, a blocker, an input zone or progress.
+  p.juicyComboBurst=function(chain,origin,reduced=false){
+    const tier=Math.min(4,Math.max(2,Math.floor(chain)));
+    const duration=reduced?650:1800;
+    this._juicyVolleys??=[];
+    const volleys=this._juicyVolleys;
+    // At most two overlapping volleys; keep newer effects instead of accumulating sprites/tweens.
+    while(volleys.length>=2){const old=volleys.shift();old.dispose(true)}
+    const boardRight=BX+C*CELL,boardBottom=BY+R*CELL;
+    const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
+    const onBoard=(x,y,pad=0)=>x>BX-pad&&x<boardRight+pad&&y>BY-pad&&y<boardBottom+pad;
+    const originX=clamp(origin?.x??W/2,BX+CELL/2,boardRight-CELL/2),originY=clamp(origin?.y??H/2,BY+CELL/2,boardBottom-CELL/2);
+    const colors=[0xff6285,0xffa4dc,0x93d4ff,0xa7fb82,0xdfa3ff,0xffca65];
+    const g=this.add.graphics().setDepth(19);
+    const fruits=[],dots=[];
+    const rnd=Math.random;
+    const curves=[
+      [[originX,originY],[BX-155,H*.63],[90,H*.30],[BX-155,H*.12]],
+      [[originX,originY],[boardRight+155,H*.60],[W-90,H*.27],[boardRight+148,H*.12]],
+      [[originX,originY],[BX-180,H*.07],[80,H*.09],[60,H*.68]],
+      [[originX,originY],[boardRight+180,H*.07],[W-80,H*.10],[W-60,H*.68]],
+      [[originX,originY],[BX-125,H*.97],[130,H*.82],[22,H*.96]],
+      [[originX,originY],[boardRight+125,H*.97],[W-130,H*.82],[W-22,H*.96]]
+    ].slice(0,2*(tier-1));
+    const cubic=(c,t)=>{
+      const u=1-t;
+      return [u*u*u*c[0][0]+3*u*u*t*c[1][0]+3*u*t*t*c[2][0]+t*t*t*c[3][0],u*u*u*c[0][1]+3*u*u*t*c[1][1]+3*u*t*t*c[2][1]+t*t*t*c[3][1]];
+    };
+    const screen=(x,y)=>x>=8&&x<W-8&&y>=10&&y<H-10;
+    const safeFruit=(x,y,r)=>{
+      // Avoid covering functional HUD panels even during the opening burst.
+      if(y<126+r||y>H-25)return false;
+      if(x>135-r&&x<465+r&&y>140-r&&y<743+r)return false;
+      if(x>1450-r&&x<1770+r&&y>250-r&&y<920+r)return false;
+      if(x<205+r&&y>H-180-r)return false; // fullscreen control
+      return true;
+    };
+    const star=(x,y,size,color,alpha,rot=0)=>{
+      g.fillStyle(color,alpha);g.beginPath();
+      for(let j=0;j<8;j++){
+        const a=rot+j*Math.PI/4,b=j%2?size*.24:size,px=x+Math.cos(a)*b,py=y+Math.sin(a)*b;
+        if(!j)g.moveTo(px,py);else g.lineTo(px,py);
+      }
+      g.closePath();g.fillPath();
+    };
+    if(!reduced){
+      // A single batched graphics object carries most particles; only the real fruit sprites
+      // need display objects. Maximum per volley: 152 decorative dots + 20 fruit sprites.
+      const count=[0,0,72,108,152][tier],spriteCount=[0,0,10,15,20][tier];
+      for(let i=0;i<count;i++){
+        const curve=curves[i%curves.length],tint=colors[(i+tier)%colors.length];
+        dots.push({curve,tint,start:rnd()*.35,life:.84+rnd()*.55,spread:(rnd()-.5)*190,drift:(rnd()-.5)*135,
+          size:12+rnd()*14+(tier-2)*2,star:i%4===0,rot:rnd()*Math.PI});
+      }
+      const types=origin?.types?.length?origin.types:TYPES;
+      for(let i=0;i<spriteCount;i++){
+        const key='b_'+types[i%types.length];
+        if(!this.textures.exists(key))continue;
+        const size=63+rnd()*45+(tier-2)*8;
+        const sprite=fit(this.add.image(originX,originY,key).setDepth(18),size,size).setAlpha(0);
+        fruits.push({sprite,scale:sprite.scaleX,curve:curves[i%curves.length],start:.05+rnd()*.25,life:1.04+rnd()*.32,
+          spread:(rnd()-.5)*166,drift:(rnd()-.5)*128,angle:rnd()*360,turn:(rnd()-.5)*240,size});
+      }
+    }
+    const point=(p,t)=>{
+      const q=clamp((t-p.start)/p.life),v=1-(1-q)**2.4,[cx,cy]=cubic(p.curve,v);
+      return {q,x:cx+p.spread*Math.sin(Math.PI*v*.95),y:cy+p.drift*v+134*v*v};
+    };
+    const render=ms=>{
+      if(!g.active)return;
+      g.clear();
+      if(reduced){
+        // No zoom, strobe or screen-travel in reduced motion.
+        g.lineStyle(5,0xffe6a3,.8);g.strokeRoundedRect(BX-14,BY-14,C*CELL+28,R*CELL+28,28);
+        for(let i=0;i<8;i++){const x=i%2?boardRight+23:BX-23,y=225+Math.floor(i/2)*170;star(x,y,20,0xffe4a0,.9,.15)}
+        return;
+      }
+      const t=ms/1000;
+      // A bright but non-white flash at the exact cleared position, gone before the refill.
+      if(t<.34){
+        const q=t/.34,r=46+q*(115+(tier-2)*44),alpha=(1-q)*.8;
+        g.lineStyle(20,0xffb875,alpha*.28);g.strokeCircle(originX,originY,r);
+        g.lineStyle(6,0xfff0b5,alpha);g.strokeCircle(originX,originY,r);
+        g.lineStyle(3,0xfffdf0,alpha*.8);g.strokeCircle(originX,originY,r-10);
+        for(let j=0;j<8;j++){const a=j*Math.PI/4+t;star(originX+Math.cos(a)*r,originY+Math.sin(a)*r,18+(tier-2)*4,0xffe7a0,alpha,a)}
+      }
+      // Three-pass soft glow, saturated fruit colour, then white-hot comet core.
+      curves.forEach((curve,i)=>{
+        const q=(t-i*.045)/.89;if(q<=0||q>=1.38)return;
+        const a=clamp((1.38-q)/.36),head=clamp(q),tail=clamp(q-.46);
+        if(head-tail<.003)return;
+        const tint=colors[(i+tier)%colors.length],pts=[];
+        for(let j=0;j<=32;j++)pts.push(cubic(curve,tail+(head-tail)*j/32));
+        const trail=(width,color,opacity)=>{
+          g.lineStyle(width,color,opacity);g.beginPath();let drawing=false;
+          pts.forEach(([x,y])=>{
+            if(t>.58&&onBoard(x,y,5)){drawing=false;return}
+            if(!drawing){g.moveTo(x,y);drawing=true}else g.lineTo(x,y);
+          });
+          g.strokePath();
+        };
+        trail(tier>=4?42:32,tint,a*.14);trail(tier>=4?22:14,tint,a*.46);
+        trail(tier>=4?13:8,tint,a*.95);trail(3,0xfff4d0,a*.97);
+        const [x,y]=pts.at(-1);
+        if(screen(x,y)&&(t<.58||!onBoard(x,y,24))){
+          star(x,y,tier>=4?30:24,tint,a*.82,t+i);
+          star(x,y,tier>=4?18:14,0xfffbe0,a,t+i);
+        }
+      });
+      // Droplets carry specular white highlights; stars are deliberately large at phone scale.
+      for(const p of dots){
+        if(t<=p.start||t>=p.start+p.life)continue;
+        const {q,x,y}=point(p,t);
+        if(!screen(x,y)||t>.58&&onBoard(x,y,p.size))continue;
+        const a=Math.min(1,q*10,(1-q)*4.5)*(t<.58&&onBoard(x,y)? .72:1);
+        const s=p.size*(1-.38*q);
+        if(p.star){
+          star(x,y,s,p.tint,a*.95,p.rot+t);star(x,y,s*.57,0xfff9df,a,p.rot+t);
+        }else{
+          g.fillStyle(p.tint,a*.94);g.fillEllipse(x,y,s*.78,s*1.52);
+          g.fillStyle(0xfff5dc,a*.92);g.fillEllipse(x-s*.14,y-s*.30,s*.23,s*.46);
+        }
+      }
+      for(const p of fruits){
+        const {q,x,y}=point(p,t);
+        const boardFade=onBoard(x,y,p.size/2)?clamp((.58-t)/.18)*.57:1;
+        const visible=t>p.start&&q<1&&boardFade>0&&screen(x,y)&&safeFruit(x,y,p.size*.40);
+        if(!visible){p.sprite.setAlpha(0);continue}
+        p.sprite.setPosition(x,y).setAngle(p.angle+p.turn*q)
+          .setScale(p.scale*(1-.22*q)).setAlpha(Math.min(1,q*10,(1-q)*4)*boardFade);
+      }
+    };
+    let tween=null,disposed=false;
+    const volley={dispose:(stop=false)=>{
+      if(disposed)return;disposed=true;
+      if(stop)tween?.stop();
+      if(g.active)g.destroy();
+      fruits.forEach(p=>{if(p.sprite.active)p.sprite.destroy()});
+      const index=volleys.indexOf(volley);if(index>=0)volleys.splice(index,1);
+    }};
+    volleys.push(volley);
+    render(0);
+    // Phaser tweens and game time are paused by BerriesLifecycle, including hidden tabs.
+    tween=this.tweens.addCounter({from:0,to:duration,duration,ease:'Linear',
+      onUpdate:tw=>render(tw.getValue()),onComplete:()=>volley.dispose()});
+    return volley;
+  };
+  // One readable ordinal badge for each cascade; the number is not a score multiplier.
+  // Keep the approved 2550 ms caption independent of the short nonblocking particle animation.
+  p.comboCelebration=function(chain,origin){
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.juicyComboBurst(chain,origin,reduced);
     let x=270,y=995,fitScale=1;
-    const strong=chain>=4;
     // The web fullscreen button is above the canvas. Reserve its real visible footprint.
     const button=window.document?.getElementById('web-fullscreen-toggle')?.getBoundingClientRect();
     const canvas=this.sys?.game?.canvas?.getBoundingClientRect();
@@ -815,21 +964,13 @@ function install(){
         }
       }
     }
-    const gold=strong?0xffd66c:0xffe6a1;
-    const palette=[gold,0xff85ad,0x93f7cb,0xfff6df,0xbda2ff];
     if(this._comboBadge?.active){
       this.tweens.killTweensOf(this._comboBadge);
       this._comboBadge.destroy();
     }
     const badge=this.add.container(x,y).setDepth(28);
     this._comboBadge=badge;
-    const frame=this.add.graphics();
-    frame.fillStyle(0x1e1321,.56).fillRoundedRect(-239,-54,478,130,33);
-    frame.fillStyle(strong?0x592448:0x412443,1).fillRoundedRect(-239,-65,478,130,33);
-    frame.lineStyle(6,gold,1).strokeRoundedRect(-239,-65,478,130,33);
-    frame.lineStyle(2,0xffedb5,.53).strokeRoundedRect(-229,-55,458,110,24);
-    frame.lineStyle(3,0xffdfa0,.6).lineBetween(-199,-47,-155,-47);
-    frame.lineBetween(155,-47,199,-47);
+    // No plaque/button-like rectangle: the floating light type is an annotation, not the reward effect.
     const word=this.add.text(-57,-2,window.BerriesI18n.t('combo.combo'),{
       fontFamily:FONT,fontSize:'68px',fontStyle:'bold',color:'#fff4dc',
       stroke:'#291124',strokeThickness:8
@@ -840,9 +981,9 @@ function install(){
       stroke:'#291124',strokeThickness:8
     }).setOrigin(.5);
     if(number.width>139)number.setScale(139/number.width);
-    badge.add([frame,word,number]);
-    badge.setScale(fitScale);
-    if(reduced){this.fxTween(badge,{alpha:1,duration:2550});return}
+    badge.add([word,number]);
+    badge.setScale(fitScale).setAlpha(.88);
+    if(reduced){this.fxTween(badge,{alpha:.88,duration:2550});return}
     badge.setScale(fitScale*.91);
     this.fxTween(badge,{
       scale:{value:fitScale,duration:245,ease:'Back.out'},
@@ -850,27 +991,14 @@ function install(){
       duration:2550
     });
 
-    // Confetti sits beside the playable region, not over cells or HUD labels.
-    const count=strong?44:32, left=BX-37,right=BX+C*CELL+37;
-    for(let i=0;i<count;i++){
-      const side=i%2?-1:1, anchor=side<0?left:right;
-      const startX=anchor+side*(4+Math.random()*18);
-      const startY=H*(.49+Math.random()*.28),size=10+Math.random()*12;
-      const tint=palette[(i+chain)%palette.length];
-      const piece=i%3===0?this.add.star(startX,startY,4,size*.41,size*1.25,tint,1)
-        :this.add.rectangle(startX,startY,size*.73,size*1.55,tint,1);
-      const targetX=Phaser.Math.Clamp(startX+side*(65+Math.random()*185),30,W-30);
-      piece.setDepth(24).setAngle(i*27).setScale(.7);
-      this.fxTween(piece,{x:targetX,y:startY-(55+Math.random()*215),
-        scale:{from:.7,to:1.04},angle:i*27+side*112,
-        alpha:{value:0,delay:370, duration:490+Math.random()*240,ease:'Sine.in'},
-        duration:1100,ease:'Cubic.out'});
-    }
+
   };
 
   const baseClearCells=p.clearCells;
   p.clearCells=async function clearCellsPolished(initial,chain=1){
     const beforeGoals=this.goals.map(g=>g.done);
+    const source=chain>=2?[...initial].map(key=>{const [r,c]=key.split(',').map(Number);return {...this.pos(r,c),type:this.board?.[r]?.[c]?.id}}):[];
+    const origin=source.length?{x:source.reduce((n,p)=>n+p.x,0)/source.length,y:source.reduce((n,p)=>n+p.y,0)/source.length,types:source.map(p=>p.type).filter(type=>TYPES.includes(type))}:null;
     await baseClearCells.call(this,initial,chain);
     this.goals.forEach((goal,index)=>{
       if(goal.done>beforeGoals[index]){
@@ -882,7 +1010,7 @@ function install(){
       this.music?.accent?.('combo',true);
     }
     if(chain>=2&&this.fxAllow('combo-vfx',220)){
-      this.comboCelebration(chain);
+      this.comboCelebration(chain,origin);
       this.kingReact('celebrate',1050);
       // Old combo accent is replayed for every cascade step above.
     }
@@ -982,11 +1110,11 @@ function install(){
   const baseCreate=p.create;
   p.create=function createPolished(){
     this.specialInfoText=null;
-    this._fxObjects=new Set();this._fxTimes={};
+    this._fxObjects=new Set();this._fxTimes={};this._juicyVolleys=[];
     if(baseCreate.call(this)===false)return;
     // Load both outcomes while the player plays, never after the final move.
     for(const group of ['win','lose'])window.__berriesEnsurePopupAssets(this,group).catch(error=>console.warn('[Result preload]',error.message));
-    this.events.once('shutdown',()=>{clearTimeout(this.hintTimer);clearTimeout(this.hintCleanupTimer);clearTimeout(this.specialInfoTimer);this.specialInfoText=null});
+    this.events.once('shutdown',()=>{clearTimeout(this.hintTimer);clearTimeout(this.hintCleanupTimer);clearTimeout(this.specialInfoTimer);this.specialInfoText=null;for(const volley of [...this._juicyVolleys])volley.dispose(true);this._juicyVolleys=[]});
     // Production: debug keyboard shortcut disabled.
     if(false)this.time.delayedCall(50,()=>this.toggleDebugGrid(true));
     if(this.fx&&!this.fx.__juicyV12){
@@ -1096,7 +1224,7 @@ function install(){
       const switchMap=()=>{if(Campaign.setMode(chaos?'calm':'wild'))this.scene.restart();};
       if(this._routeMap)window.BerriesRouteMap.mapBackground(this,this._routeMap);
       else this.add.image(W/2,H/2,chaos?'map_wild':'mapbg').setDisplaySize(W,H);
-      fit(this.add.image(W/2,100,'map_header_levels'),560,175).setDepth(8);
+      fit(this.add.image(W/2,this._routeMap?77:100,'map_header_levels'),this._routeMap?500:560,this._routeMap?132:175).setDepth(8);
 
       const topCoinPanel=fit(this.add.image(250,72,'pcoins'),400,108).setDepth(40).setInteractive({useHandCursor:true});
       const topCoinText=this.add.text(264,72,'',{fontFamily:FONT,fontSize:'31px',fontStyle:'bold',color:'#57301d',align:'center'}).setOrigin(.5).setDepth(41);
@@ -1154,11 +1282,15 @@ function install(){
         const extra=this.add.text(topLevelPanel.x+.13*topLevelPanel.displayWidth,topLevelPanel.y,'Уровень',{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
         levelNumber.y+=levelNumber.height*.4;
         extra.y+=extra.height*.4;
-        const gate=fit(this.add.image(1275,96,'chaos_gate'),MOBILE_LAYOUT?196:150, MOBILE_LAYOUT?155:118).setFlipX(chaos).setDepth(43);
-        this.add.zone(gate.x,gate.y,Math.max(150,gate.displayWidth),Math.max(136,gate.displayHeight)).setDepth(44).setData({routeAction:'mode'}).setInteractive({useHandCursor:true}).on('pointerdown',switchMap);
-        if(this._routeMap)this.add.text(gate.x,gate.y+gate.displayHeight*.48,chaos?'В обычный лес':'В дикий лес',{
-          fontFamily:FONT,fontSize:'22px',fontStyle:'bold',color:'#fff4ce',stroke:'#3c2618',strokeThickness:4
-        }).setOrigin(.5).setDepth(43);
+        if(!this._routeMap){
+          const gate=fit(this.add.image(1275,96,'chaos_gate'),MOBILE_LAYOUT?196:150, MOBILE_LAYOUT?155:118).setFlipX(chaos).setDepth(43);
+          this.add.zone(gate.x,gate.y,Math.max(150,gate.displayWidth),Math.max(136,gate.displayHeight)).setDepth(44).setData({routeAction:'mode'}).setInteractive({useHandCursor:true}).on('pointerdown',switchMap);
+        }else{
+          // Help belongs in the free gap between the coin panel and the new map heading.
+          this.add.circle(560,72,48*TOUCH_SCALE,0x56306d,.98).setStrokeStyle(4,0xf1c477,.98).setDepth(43);
+          this.add.text(560,72,'?',{fontFamily:FONT,fontSize:'54px',fontStyle:'bold',color:'#fff4ca',stroke:'#38203d',strokeThickness:4}).setOrigin(.5).setDepth(44);
+          this.add.zone(560,72,112*TOUCH_SCALE,112*TOUCH_SCALE).setDepth(45).setData({routeAction:'help'}).setInteractive({useHandCursor:true}).on('pointerdown',()=>window.BerriesOnboarding?.openHelp(this));
+        }
         const royalShop=fit(this.add.image(250,1006,'panel_king_shop'),520,140).setDepth(40).setInteractive({useHandCursor:true});
         royalShop.on('pointerdown',()=>this.openPaidShop());
         const mapLivesPanel=fit(this.add.image(710,1006,'plives'),420,126).setDepth(40);
@@ -1194,7 +1326,7 @@ function install(){
 
 
       if(this._routeMap){
-        window.BerriesRouteMap.mount(this,this._routeMap,{Campaign,mobile:MOBILE_LAYOUT});
+        window.BerriesRouteMap.mount(this,this._routeMap,{Campaign,mobile:MOBILE_LAYOUT,switchMap});
         return;
       }
 

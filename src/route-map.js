@@ -9,23 +9,34 @@ const W=1920,H=1080,ASSET='assets/web/map/route-v1/',REV='route-v1';
 const FONT='Arial Rounded MT Bold, Trebuchet MS, Arial, sans-serif';
 const BUTTONS={locked:'map-node-locked.webp',available:'map-node-available.webp',completed:'map-node-completed.webp'};
 const FALLBACK={locked:'level_locked_new',available:'level_current_new',completed:'level_done_new'};
-// Route centerlines in normalized source-image coordinates. Number positions have no bearing on the level data.
+// Hand-positioned anchors measured on each 960×540 diagnostic background.
+// Convert into the common normalized route schema: the same centers are used for desktop and touch.
+const point=(x,y)=>[x/960,y/540];
+const route=points=>points.map(([x,y])=>point(x,y));
+const chestAnchors=points=>Object.fromEntries(Object.entries(points).map(([n,[x,y]])=>[n,point(x,y)]));
 const SHEETS={
  border:{mode:'calm',index:0,title:'Пограничная тропа',file:'map-border.webp',
-   route:[[.10,.833],[.183,.80],[.268,.81],[.352,.82],[.43,.758],[.507,.701],[.594,.713],[.675,.751],[.755,.804],[.836,.811],[.896,.72],[.834,.62],[.755,.564],[.671,.534],[.593,.471],[.622,.36],[.702,.345],[.781,.351],[.852,.284],[.741,.25]],
-   start:[.048,.815],end:[.91,.37]},
+   route:route([[130,439],[202,421],[291,417],[378,418],[451,392],[523,383],[591,401],[668,433],[742,443],[812,433],[848,382],[789,348],[665,330],[550,292],[610,243],[688,236],[792,252],[889,221],[822,177],[760,163]]),
+   start:point(50,420),end:point(674,138),
+   modePortal:point(203,329),
+   chestAnchors:chestAnchors({"5":[451,312],"10":[900,301],"15":[498,214],"20":[900,140]})},
  ice:{mode:'calm',index:1,title:'Ледяное ущелье',file:'map-ice.webp',
-   route:[[.075,.71],[.155,.663],[.275,.609],[.356,.541],[.45,.507],[.526,.478],[.622,.45],[.725,.41],[.837,.38],[.921,.365]],
-   start:[.055,.61],end:[.94,.37]},
+   route:route([[88,375],[158,359],[242,333],[337,293],[421,285],[485,266],[581,254],[675,233],[782,211],[868,211]]),
+   start:point(70,280),end:point(716,137),
+   chestAnchors:chestAnchors({"25":[377,203],"30":[895,344]})},
  valley:{mode:'calm',index:2,title:'Ягодная долина',file:'map-valley.webp',
-   route:[[0.14,0.84],[0.27,0.84],[0.42,0.84],[0.63,0.83],[0.52,0.78],[0.34,0.77],[0.18,0.73],[0.1,0.67],[0.33,0.61],[0.48,0.6],[0.56,0.57],[0.68,0.59],[0.77,0.51],[0.65,0.49],[0.39,0.44],[0.58,0.4],[0.8,0.4],[0.72,0.3],[0.82,0.26],[0.88,0.24]],
-   start:[.06,.78],end:[.943,.29]},
+   route:route([[592,439],[451,421],[308,417],[163,410],[78,367],[160,330],[316,326],[454,326],[562,316],[730,326],[787,294],[667,264],[525,264],[386,249],[455,218],[598,219],[746,218],[818,197],[686,166],[807,139]]),
+   start:point(151,250),end:point(902,141),
+   chestAnchors:chestAnchors({"45":[55,275],"50":[890,343],"55":[245,221],"60":[900,238]})},
  magic:{mode:'wild',index:0,title:'Вихрь чудес',file:'map-magic.webp',
-   route:[[.300,.833],[.280,.735],[.220,.662],[.335,.650],[.415,.610],[.490,.580],[.550,.674],[.615,.689],[.686,.672],[.755,.614],[.835,.565],[.923,.520],[.900,.420],[.825,.410],[.744,.420],[.665,.460],[.585,.470],[.505,.430],[.465,.335],[.570,.300]],
-   start:[.073,.85],end:[.83,.31]},
+   route:route([[294,439],[263,386],[330,348],[395,332],[467,323],[530,352],[602,363],[666,344],[731,317],[806,315],[875,294],[878,231],[802,222],[727,227],[651,230],[574,236],[520,235],[438,219],[490,183],[557,159]]),
+   start:point(50,420),end:point(749,143),
+   modePortal:point(173,403),
+   chestAnchors:chestAnchors({"3":[185,256],"5":[380,425],"8":[315,264],"10":[900,373],"13":[908,145],"15":[280,179],"18":[386,150],"20":[645,144]})},
  wildwood:{mode:'wild',index:1,title:'Волшебный лес',file:'map-wildwood.webp',
-   route:[[0.895,0.825],[0.807,0.755],[0.704,0.7],[0.6,0.645],[0.47,0.7],[0.338,0.727],[0.21,0.704],[0.135,0.632],[0.235,0.545],[0.356,0.514]],
-   start:[.94,.69],end:[.27,.25]}
+   route:route([[864,439],[810,415],[692,376],[575,345],[451,382],[333,392],[203,378],[96,343],[180,299],[338,278]]),
+   start:point(902,335),end:point(570,232),
+   chestAnchors:chestAnchors({"23":[805,310],"25":[438,303],"28":[100,250],"30":[352,185]})}
 };
 const BY_MODE={calm:['border','ice','valley'],wild:['magic','wildwood']};
 const PREVIEW_ORDER=['border','ice','valley','magic','wildwood'];
@@ -134,33 +145,49 @@ function geometry(map,mobile,Campaign){
  const sizeTargets=positions.map(([x,y],i)=>{
   const n=map.levels[i],major=n%5===0||i===0||i===positions.length-1;
   const nearest=positions.reduce((least,[a,b],j)=>j===i?least:Math.min(least,Math.max(Math.abs(a-x),Math.abs(b-y))),Infinity);
-  return Math.round(Math.max(54,Math.min(mobile?(major?116:108):(major?104:96),nearest*.86)));
+  const maxTouch=Math.round(Math.max(54,Math.min(major?116:108,nearest*.86)));
+  return {size:mobile?maxTouch:Math.min(maxTouch,major?104:96),maxTouch};
  });
  const level=positions.map(([x,y],i)=>{
-  const size=sizeTargets[i],n=map.levels[i];return {n,x,y,size,hit:hitBox(x,y,size,size)};
+  const size=sizeTargets[i].size,n=map.levels[i];return {n,x,y,size,hit:hitBox(x,y,size,size)};
  });
- const obstacles=level.map(p=>p.hit);
+ // Evaluate every chest and portal against the larger mobile geometry, even
+ // on desktop, so responsive layout can never fling a reward across a river.
+ const obstacles=level.map((p,i)=>hitBox(p.x,p.y,sizeTargets[i].maxTouch,sizeTargets[i].maxTouch));
+ const worldPoint=xy=>xy.map((v,i)=>v*(i===0?W:H));
+ const authoredAt=(xy,w,h)=>{
+  if(!xy)return null;
+  const [x,y]=worldPoint(xy),hit=hitBox(x,y,w,h);
+  if(x-hit.hw<22||x+hit.hw>W-22||y-hit.hh<190||y+hit.hh>942||obstacles.some(o=>overlaps(o,hit,10)))return null;
+  return {x,y,hit};
+ };
+ const reserve=(xy,w,h,fallback)=>{
+  const explicit=authoredAt(xy,w,h);
+  if(explicit){obstacles.push(explicit.hit);return explicit}
+  // Unknown future content may use a geometric fallback, but the currently
+  // authored five sheets fit these bounds without moving their anchors.
+  const at=fallback&&placement(fallback,w,h,obstacles,942);
+  if(!at)return null;
+  const [x,y]=at,hit=hitBox(x,y,w,h);obstacles.push(hit);return {x,y,hit};
+ };
  const portals={};
  for(const [dir,xy] of [[-1,map.start],[1,map.end]]){
   if(dir<0&&map.index===0)continue;
-  const at=placement(xy.map((v,i)=>v*(i===0?W:H)),mobile?184:174,154,obstacles);
-  if(!at)continue;
-  const [x,y]=at;const hit=hitBox(x,y,mobile?184:174,154);portals[dir]={x,y,hit};obstacles.push(hit);
+  const p=reserve(xy,184,154,worldPoint(xy));if(p)portals[dir]=p;
  }
+ const modePortal=map.modePortal?reserve(map.modePortal,184,154,worldPoint(map.modePortal)):null;
  const chests=[];
  for(const n of chestLevels(map,Campaign)){
   const i=map.levels.indexOf(n);if(i<0)continue;
   const q=level[i],neighbor=level[i+1]??level[i-1];
   let dx=neighbor?.x-q.x||100,dy=neighbor?.y-q.y||0;
   let s=Math.hypot(dx,dy)||1;
-  const a=[q.x-dy/s*112,q.y+dx/s*112],b=[q.x+dy/s*112,q.y-dx/s*112];
-  const target=i%2===0?a:b;
-  const at=placement(target,mobile?120:110,mobile?122:114,obstacles);
-  if(!at)continue;
-  const [x,y]=at;const hit=hitBox(x,y,mobile?120:110,mobile?122:114);
-  chests.push({n,x,y,hit,kind:kindFor(n,map)});obstacles.push(hit);
+  const a=[q.x-dy/s*145,q.y+dx/s*145],b=[q.x+dy/s*145,q.y-dx/s*145];
+  const anchor=map.chestAnchors?.[n];
+  const p=reserve(anchor,160,154,anchor?worldPoint(anchor):i%2===0?a:b);
+  if(p)chests.push({...p,n,kind:kindFor(n,map)});
  }
- return {level,portals,chests};
+ return {level,portals,chests,modePortal};
 }
 const fit=(im,w,h)=>im.setScale(Math.min(w/im.width,h/im.height));
 const texture=(scene,key,safe)=>scene.textures.exists(key)?key:safe;
@@ -267,14 +294,21 @@ function drawChest(scene,stop,status,act){
  const {x,y,n,kind,hit}=stop;
  const active=status==='ready',claimed=status==='claimed';
  const tex=texture(scene,chestKey(kind,claimed?'open':'closed'),'chaos_chest');
+ // A dark plum shadow and warm edge separate the real art from snow, grass
+ // or purple water. Locked chests no longer disappear under low opacity.
+ const backing=scene.add.graphics().setDepth(3.2);
+ const glowColor=active?0xffdc67:claimed?0xa9d88b:0xe9bc68;
+ backing.fillStyle(0x30202c,.56).fillEllipse(x,y-6,hit.hw*1.88,hit.hh*1.77);
+ backing.lineStyle(active?5:3,glowColor,active?.97:.68).strokeEllipse(x,y-6,hit.hw*1.84,hit.hh*1.73);
+ backing.lineStyle(2,0xffefb8,.75).strokeEllipse(x,y-6,hit.hw*1.70,hit.hh*1.61);
  if(active){
-  const glow=scene.add.circle(x,y-4,hit.hw*.88,0xffdb70,.14).setStrokeStyle(3,0xffd75a,.76).setDepth(3);
-  scene.tweens.add({targets:glow,scale:{from:.93,to:1.1},alpha:{from:.45,to:.95},repeat:-1,yoyo:true,duration:760});
+  const glow=scene.add.circle(x,y-6,hit.hw*.92,0xffdb70,.16).setStrokeStyle(5,0xffd75a,.88).setDepth(3.4);
+  scene.tweens.add({targets:glow,scale:{from:.93,to:1.10},alpha:{from:.60,to:1},repeat:-1,yoyo:true,duration:760});
  }
- const icon=fit(scene.add.image(x,y-8,tex),hit.hw*1.95,hit.hh*1.80).setDepth(5).setData({routeArt:'chest',level:n,kind,status});
- if(claimed)icon.setAlpha(.56);else if(!active)icon.setAlpha(.73);
- const tag=badge(scene,x,y+hit.hh*.67,claimed?'✓':active?'Забрать':'🔒 '+n,23,active?'#522b11f0':'#433022dd').setDepth(6);
- tag.setScale(Math.min(1,hit.hw*1.85/tag.width));
+ const icon=fit(scene.add.image(x,y-8,tex),hit.hw*1.96,hit.hh*1.96).setDepth(5).setData({routeArt:'chest',level:n,kind,status});
+ if(claimed)icon.setAlpha(.90);else if(!active)icon.setAlpha(.98);
+ const tag=badge(scene,x,y+hit.hh*.72,claimed?'✓':active?'Забрать':'🔒 '+n,active?26:24,active?'#522b11f5':'#392027f0').setDepth(6);
+ tag.setScale(Math.min(1,hit.hw*1.88/tag.width));
  tap(scene,x,y,hit.hw*2,hit.hh*2,'chest',n,act,9);
 }
 function showReward(scene,coins,kind,close,demo=false){
@@ -350,7 +384,58 @@ function showReward(scene,coins,kind,close,demo=false){
  box.setAlpha(.15).setScale(.94);scene.tweens.add({targets:box,alpha:1,scale:1,duration:230,ease:'Quad.out'});
  return box;
 }
-function mount(scene,view,{Campaign,mobile=false}){
+function modeCopy(mode){
+ const wild=mode==='wild',lang=globalThis.window?.BerriesI18n?.language||'ru';
+ if(lang==='en')return wild?{cta:'To Calm Forest',portal:'Calm Forest'}:{cta:'To Wild Forest',portal:'Wild Forest'};
+ if(lang==='tr')return wild?{cta:'Sakin Ormana',portal:'Sakin Orman'}:{cta:'Çılgın Ormana',portal:'Çılgın Orman'};
+ return wild?{cta:'В Обычный лес',portal:'Обычный лес'}:{cta:'В Безумный лес',portal:'Безумный лес'};
+}
+function locationRibbon(scene,text){
+ const x=W/2,y=174,w=640,h=54;
+ const ornament=scene.add.graphics().setDepth(14);
+ ornament.fillStyle(0x392332,.94).fillRoundedRect(x-w/2,y-h/2,w,h,20);
+ ornament.lineStyle(3,0xe6b66e,.98).strokeRoundedRect(x-w/2,y-h/2,w,h,20);
+ ornament.lineStyle(1,0xffe6a2,.76).strokeRoundedRect(x-w/2+6,y-h/2+6,w-12,h-12,16);
+ for(const side of [-1,1]){
+  ornament.fillStyle(0xe9c48b,.98).fillCircle(x+side*(w/2-19),y,6);
+  ornament.fillStyle(0xfff0cc,.88).fillCircle(x+side*(w/2-19)-1,y-2,2);
+ }
+ const t=label(scene,x,y,text,32,'#fff3d4',{stroke:'#623a27',strokeThickness:3}).setDepth(15).setData({routeArt:'locationRibbon'});
+ t.setScale(Math.min(1,(w-54)/Math.max(1,t.width)));
+}
+function drawModeCTA(scene,mode,act){
+ const x=250,y=176,w=400,h=84,copy=modeCopy(mode);
+ const bg=scene.add.graphics().setDepth(43).setData({routeArt:'modeCTA'});
+ bg.fillStyle(0x251729,.96).fillRoundedRect(x-w/2-3,y-h/2+5,w+6,h+5,23);
+ bg.fillStyle(0x643477,1).fillRoundedRect(x-w/2,y-h/2,w,h,23);
+ bg.fillStyle(0x925aa4,.57).fillRoundedRect(x-w/2+7,y-h/2+7,w-14,32,14);
+ bg.lineStyle(5,0xf2c674,1).strokeRoundedRect(x-w/2,y-h/2,w,h,23);
+ bg.lineStyle(2,0xffedb5,.8).strokeRoundedRect(x-w/2+7,y-h/2+7,w-14,h-14,17);
+ label(scene,x-w/2+37,y,'✦',37,'#ffe184').setDepth(44);
+ const text=label(scene,x+14,y,copy.cta,38,'#fff0c1',{stroke:'#452146',strokeThickness:4}).setDepth(45);
+ text.setScale(Math.min(1,(w-80)/Math.max(1,text.width)));
+ tap(scene,x,y,w,h,'mode','button',act,46);
+}
+function drawModePortal(scene,p,mode,act){
+ const {x,y,hit}=p,py=y-14,copy=modeCopy(mode);
+ const ring=scene.add.graphics().setDepth(5).setData({routeArt:'modePortal'});
+ ring.fillStyle(0x25112f,.62).fillEllipse(x,py,151,117);
+ ring.fillStyle(0x672c93,.94).fillEllipse(x,py,137,105);
+ ring.fillStyle(0x331646,.97).fillEllipse(x,py,108,76);
+ ring.lineStyle(7,0xf5c46e,.98).strokeEllipse(x,py,143,110);
+ ring.lineStyle(3,0xf7a4ff,.92).strokeEllipse(x,py,113,80);
+ const aura=scene.add.graphics().setPosition(x,py).setDepth(4.5);
+ aura.lineStyle(12,0xec99ff,.30).strokeEllipse(0,0,158,124);
+ scene.tweens.add({targets:aura,alpha:{from:.55,to:1},scale:{from:.95,to:1.06},duration:950,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+ label(scene,x,py,'✦',66,'#ffeab0').setDepth(6);
+ const text=badge(scene,x,y+48,copy.portal,25,'#4e275e').setDepth(6);
+ text.setScale(Math.min(1,hit.hw*1.91/Math.max(1,text.width)));
+ tap(scene,x,y,hit.hw*2,hit.hh*2,'mode','near-level2',act,9);
+}
+function switchPreviewMode(scene,view){
+ previewIndex=PREVIEW_ORDER.indexOf(view.map.mode==='wild'?'border':'magic');scene.scene.restart();
+}
+function mount(scene,view,{Campaign,mobile=false,switchMap=null}){
  const map=view.map,state=Campaign.read(),g=geometry(map,mobile,Campaign);
  scene._routeView={...view,geometry:g};
  const unlocked=Campaign.unlocked(state),done=new Set(state.done);
@@ -358,7 +443,10 @@ function mount(scene,view,{Campaign,mobile=false}){
  const mockCount=Math.min(5,Math.max(1,Math.floor(map.levels.length/3)));
  const range=view.demo?'макет 41–60':released?map.first+'–'+map.last:'Скоро';
  const text=(view.preview?'Обзор '+(view.previewIndex+1)+'/5  ·  ':'')+map.title+'  ·  '+range;
- badge(scene,W/2,185,text,34).setDepth(15);
+ locationRibbon(scene,text);
+ const changeMode=view.preview?()=>switchPreviewMode(scene,view):typeof switchMap==='function'?()=>switchMap():null;
+ drawModeCTA(scene,map.mode,changeMode);
+ if(g.modePortal)drawModePortal(scene,g.modePortal,map.mode,changeMode);
  drawLinks(scene,g.level);
  g.level.forEach((p,i)=>{
   const status=view.preview?(i<mockCount?'completed':i===mockCount?'available':'locked'):(done.has(p.n)?'completed':p.n<=unlocked?'available':'locked');

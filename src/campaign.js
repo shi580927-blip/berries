@@ -57,15 +57,16 @@ return [i+1,{locationId:locationForLevel(i+1).id,m,n,g,ice:[...iceSlots.slice(0,
 }));
 const MAX_LEVEL=Math.max(...Object.keys(LEVELS).map(Number));
 const WILD_LAYOUTS=[1,2,11,4,16,5,12,7,21,9,13,6,17,8,22,10,14,18,3,23,15,19,24,20,25,27,26,29,28,30];
-const BERRY_IDS=['strawberry','raspberry','blueberry','gooseberry','blackberry','cloudberry'];
-// Wild chaos has no frozen board cells or ice objectives. Keep the original normal layouts untouched.
+// V2 private balance candidate: additional moves only on restored ice boards that
+// showed the greatest difficulty in the seeded no-booster headless audit.
+const WILD_ICE_MOVE_CUSHIONS=Object.freeze({3:4,7:8,17:12,21:12,25:4,28:12,30:8});
+// The wild campaign reuses the established authored layouts, including real ice.
+// This is separate from the optional power-up that pauses spontaneous jumps.
 function wildLevel(level){
  const cfg=LEVELS[WILD_LAYOUTS[level-1]];if(!cfg)return null;
- const used=new Set(cfg.g.filter(g=>g[0]==='berry').map(g=>g[1]));
- const available=BERRY_IDS.slice(0,cfg.n).filter(id=>!used.has(id));
- const g=cfg.g.map(([type,id,count])=>type==='ice'?['berry',available[(level-1)%available.length]||BERRY_IDS[0],Math.max(12,Math.ceil(count*1.5))]:[type,id,count]);
- return {...cfg,g,ice:[],ac:cfg.ac.map(x=>x.slice()),root:cfg.root.map(x=>x.slice())};
+ return {...cfg,m:cfg.m+(WILD_ICE_MOVE_CUSHIONS[level]||0),g:cfg.g.map(x=>x.slice()),ice:cfg.ice.map(x=>x.slice()),ac:cfg.ac.map(x=>x.slice()),root:cfg.root.map(x=>x.slice())};
 }
+const GUIDE_STEPS=['modes','portal','wildIntro','basic','calmJump','wildJump','ice','freeze','chest'];
 function create(storage,now=Date.now,cloud=()=>{}){
 const number=(v,f=0)=>Number.isFinite(Number(v))?Math.max(0,Math.floor(Number(v))):f;
 const dayKey=(value=now())=>{const d=new Date(value),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
@@ -84,7 +85,7 @@ if(!raw&&KEY!==BASE_KEY){
 let s;try{s=JSON.parse(raw||'null')}catch{}
 if(!s||s.version!==1){
 let old;try{old=JSON.parse(storage.getItem(LEGACY)||'{}')}catch{}
-s={version:1,lifePolicy:2,done:[],mode:'calm',modeProgress:{calm:[],wild:[]},trailChests:[],wildTutorialUsed:false,coins:number(old?.coins),inventory:{hammer:2,shuffle:2,fan:2},lives:5,nextLifeAt:null,active:null,serial:0,lastWin:null,purchaseTokens:[],rewardedLifeTokens:[],daily:{lastClaimDay:null,lastReward:null}};return write(s);
+s={version:1,lifePolicy:2,done:[],mode:'calm',modeProgress:{calm:[],wild:[]},trailChests:[],wildTutorialUsed:false,guide:{seen:[],skipped:false},coins:number(old?.coins),inventory:{hammer:2,shuffle:2,fan:2},lives:5,nextLifeAt:null,active:null,serial:0,lastWin:null,purchaseTokens:[],rewardedLifeTokens:[],daily:{lastClaimDay:null,lastReward:null}};return write(s);
 }
 // One-time compensation: old saves did not distinguish losses from exits.
 if(s.lifePolicy!==2){s.lives=MAX_LIVES;s.nextLifeAt=null;s.lifePolicy=2;write(s)}
@@ -98,6 +99,8 @@ for(const mode of MODES)s.modeProgress[mode]=[...new Set((Array.isArray(s.modePr
 s.done=s.modeProgress[s.mode].slice();
 s.trailChests=Array.isArray(s.trailChests)?s.trailChests.filter(x=>typeof x==='string'):[];
 s.wildTutorialUsed=s.wildTutorialUsed===true;
+const guide=s.guide&&typeof s.guide==='object'&&!Array.isArray(s.guide)?s.guide:{};
+s.guide={seen:[...new Set((Array.isArray(guide.seen)?guide.seen:[]).filter(id=>GUIDE_STEPS.includes(id)))],skipped:guide.skipped===true};
 s.coins=number(s.coins);s.inventory??={};
 for(const id of Object.keys(PRICES))s.inventory[id]=number(s.inventory[id]);
 s.purchaseTokens=Array.isArray(s.purchaseTokens)?s.purchaseTokens.filter(x=>typeof x==='string').slice(-100):[];
@@ -150,6 +153,12 @@ function advanceWildTurn(token){
  a.wildTurn=(number(a.wildTurn)+1)%3;write(s);return {jump:a.wildTurn===0,left:3-a.wildTurn};
 }
 function acknowledgeWildIntro(){const s=read();s.wildIntroSeen=true;write(s);return true}
+function markGuide(id){if(!GUIDE_STEPS.includes(id))return false;const s=read();if(s.guide.seen.includes(id))return true;s.guide.seen.push(id);if(id==='wildIntro')s.wildIntroSeen=true;write(s);return true}
+function skipGuide(){const s=read();if(s.guide.skipped)return true;s.guide.skipped=true;write(s);return true}
+function chooseGuideMode(mode,id){
+ if(!MODES.includes(mode)||!['modes','portal'].includes(id))return false;const s=read();if(s.active)return false;
+ if(!s.guide.seen.includes(id))s.guide.seen.push(id);s.mode=mode;s.done=s.modeProgress[mode].slice();write(s);return true
+}
 function doubleReward(token){const s=read();if(s.lastWin?.id!==token||s.lastWin.doubled)return false;s.coins+=s.lastWin.reward;s.lastWin.doubled=true;write(s);return true}
 function consume(id){const s=read();if(!PRICES[id]||s.inventory[id]<=0)return false;s.inventory[id]--;write(s);return true}
 function buy(id){const s=read(),price=PRICES[id];if(!price||s.coins<price)return false;s.coins-=price;s.inventory[id]++;write(s);return true}
@@ -186,7 +195,7 @@ if(product.boosters)for(const [id,count] of Object.entries(product.boosters))s.i
 s.purchaseTokens=[...s.purchaseTokens,purchaseToken].slice(-100);write(s);return {ok:true,duplicate:false,state:s};
 }
 function lifeLabel(){const s=read();if(s.lives===5)return '5 / 5';const sec=Math.max(0,Math.ceil((s.nextLifeAt-now())/1000));return s.lives+' / 5  • '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
-return {read,restore,unlocked,begin,abandon,lose,resume,win,doubleReward,consume,buy,addLife,grantRewardedLife,dailyRewardAvailable,claimDailyReward,grantPurchase,lifeLabel,setMode,claimTrailChest,freezeWild,advanceWildTurn,acknowledgeWildIntro};
+return {read,restore,unlocked,begin,abandon,lose,resume,win,doubleReward,consume,buy,addLife,grantRewardedLife,dailyRewardAvailable,claimDailyReward,grantPurchase,lifeLabel,setMode,claimTrailChest,freezeWild,advanceWildTurn,acknowledgeWildIntro,markGuide,skipGuide,chooseGuideMode};
 }
 const api={KEY,LEVELS,wildLevel,MAX_LIVES,LEVELS_PER_LOCATION,MAX_LEVEL,locationForLevel,PRICES,ROYAL_PRODUCTS,DAILY_REWARDS,create,REGEN_MS,DAY_MS,MODES,CHESTS,FREEZE_PRICE,FREEZE_TURNS};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;

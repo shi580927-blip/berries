@@ -64,17 +64,30 @@ for(const mode of ['calm','wild']){
  assert.deepEqual(Array.from(maps,p=>[p.first,p.last]),[[1,20],[21,30]]);
  assert.deepEqual(Array.from(maps.flatMap(m=>m.levels)),Array.from({length:30},(_,i)=>i+1));
 }
+function pointNear(q,anchor,label){
+ assert.ok(Math.abs(q.x-anchor[0]*1920)<1e-5&&Math.abs(q.y-anchor[1]*1080)<1e-5,label+' stays at its authored terrain anchor');
+}
 for(const map of Object.keys(R.SHEETS)){
- for(const mobile of [false,true]){
-  const p=R.configuredPage(map,C),g=R.geometry(p,mobile,C);
-  const hits=[...g.level,...g.chests,...Object.values(g.portals)].map(o=>area(o.hit));
+ const p=R.configuredPage(map,C);
+ if(map==='valley'){p.demo=true;p.levels=Array.from({length:20},(_,i)=>41+i);p.last=60;}
+ const desktop=R.geometry(p,false,C),touch=R.geometry(p,true,C);
+ const flatten=g=>[...g.level,...g.chests,...Object.values(g.portals),...(g.modePortal?[g.modePortal]:[])];
+ const coordinates=g=>flatten(g).map(q=>[q.x,q.y]);
+ assert.deepEqual(coordinates(desktop),coordinates(touch),map+' same terrain anchors at both viewport sizes');
+ for(const g of [desktop,touch]){
+  const hits=flatten(g).map(o=>area(o.hit));
   assert.equal(g.level.length,p.levels.length);
-  assert.equal(g.chests.length,C.CHESTS[p.mode].filter(n=>p.levels.includes(n)).length);
+  assert.equal(g.chests.length,p.demo?4:C.CHESTS[p.mode].filter(n=>p.levels.includes(n)).length);
   hits.forEach((a,i)=>{
    assert.ok(a.x-a.hw>0&&a.x+a.hw<1920&&a.y-a.hh>190&&a.y+a.hh<963,map+' safe canvas');
    for(let j=0;j<i;j++)assert.ok(!touches(a,hits[j]),JSON.stringify({map,i,j}));
   });
-  for(const l of g.level)assert.ok(l.size>=84,map+' touch size readable');
+  for(const [i,l] of g.level.entries()){
+   assert.ok(l.size>=84,map+' touch size readable');pointNear(l,p.route[i],map+' level '+l.n);
+  }
+  for(const c of g.chests){assert.equal(c.hit.hw*2,160);assert.equal(c.hit.hh*2,154);pointNear(c,p.chestAnchors[c.n],map+' chest '+c.n);}
+  for(const [d,portal] of Object.entries(g.portals))pointNear(portal,d==='-1'?p.start:p.end,map+' portal '+d);
+  if(p.modePortal){assert.ok(g.modePortal);pointNear(g.modePortal,p.modePortal,map+' mode portal');assert.ok(Math.hypot(g.modePortal.x-g.level[1].x,g.modePortal.y-g.level[1].y)<240,map+' mode portal near level 2');}
  }
 }
 assert.equal(R.prepare(C,'?mapPreview=1').preview,false,'query alone cannot enter preview');
@@ -82,10 +95,16 @@ assert.equal(R.clampPage(1,20,C),0,'map 2 locked until level 20 cleared');
 assert.equal(R.clampPage(1,21,C),1,'map 2 available after level 20 cleared');
 function render(search='',preview=false){
  const v=R.prepare(C,search,preview),scene=fakeScene();
- R.mount(scene,v,{Campaign:C,mobile:true});return {scene,v};
+ R.mount(scene,v,{Campaign:C,mobile:true,switchMap:()=>{const mode=C.read().mode;if(C.setMode(mode==='wild'?'calm':'wild'))scene.scene.restart();}});return {scene,v};
 }
 let {scene,v}=render();
 assert.equal(v.map.id,'border');tap(scene,'level',1);assert.equal(scene.opened,1);
+assert.ok(grep(scene,'routeArt','locationRibbon').length===1);assert.ok(grep(scene,'routeArt','modeCTA').length===1);
+const oldCoins=C.read().coins,oldProgress=JSON.stringify(C.read().modeProgress);
+tap(scene,'mode','near-level2');assert.equal(C.read().mode,'wild');assert.equal(scene.scene.restarts,1);
+({scene,v}=render());assert.equal(v.map.id,'magic');tap(scene,'mode','near-level2');assert.equal(C.read().mode,'calm');assert.equal(scene.scene.restarts,1);
+assert.equal(C.read().coins,oldCoins);assert.equal(JSON.stringify(C.read().modeProgress),oldProgress);
+({scene,v}=render());const lockedChest=scene.all.find(q=>q.data.routeArt==='chest'&&q.data.level===5);assert.ok(lockedChest.displayWidth>=145&&lockedChest.alpha>=.95,'larger high-contrast locked chest');
 tap(scene,'level',2,false);tap(scene,'portal',1);assert.equal(scene.scene.restarts,0);
 tap(scene,'chest',5);assert.equal(C.read().coins,0);assert.equal(grep(scene,'routeReward',true).length,0);
 const firstTwenty=Array.from({length:20},(_,i)=>i+1);
@@ -126,6 +145,10 @@ for(let i=0;i<5;i++){
  tap(scene,'preview',1);
 }
 assert.deepEqual(displayed,['border','ice','valley','magic','wildwood']);
+// Preview mode buttons change only the displayed map, never the active campaign.
+({scene,v}=render('?mapPreview=1',true));assert.equal(v.map.id,'border');tap(scene,'mode','button');
+({scene,v}=render('?mapPreview=1',true));assert.equal(v.map.id,'magic');tap(scene,'mode','near-level2');
+({scene,v}=render('?mapPreview=1',true));assert.equal(v.map.id,'border');
 assert.equal(storage.getItem(campaign.KEY),saveSnapshot,'preview never modifies save');
 for(const [id,p] of Object.entries(R.SHEETS))assert.ok(fs.statSync(path.join(ASSET,p.file)).size>50000,id+' backdrop');
 for(const type of ['wooden','gold','royal']){

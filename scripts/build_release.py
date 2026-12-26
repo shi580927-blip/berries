@@ -31,6 +31,7 @@ RUNTIME_FILES = [
     "src/gameplay_cycle_3_core.js",
     "src/wild_berries_core.js",
     "src/wild_berries_runtime.js",
+    "src/onboarding.js",
     "src/optimized-images.js",
     "src/vertical_slice.js",
     "src/runtime_stable_v10.js",
