@@ -12,7 +12,7 @@ const pause=ms=>window.BerriesLifecycle.wait(ms);
 const fit=(img,maxW,maxH)=>{const s=Math.min(maxW/img.width,maxH/img.height);img.setScale(s);return img};
 // The paid shop is available only through a real purchasing adapter. Preserve
 // its original UI when supported; the SDK-free build has no misleading plus.
-const royalShopAvailable=()=>window.BerriesPlatform?.capabilities?.purchases===true;
+const royalShopAvailable=()=>window.BerriesPlatform?.realMoneyPurchasesEnabled===true&&window.BerriesPlatform?.capabilities?.purchases===true;
 function currencyPlaque(scene,kind,x,y,w,h,depth){
   const paid=royalShopAvailable(),texture=kind==='coins'?'pcoins':'plives';
   if(paid)return {panel:fit(scene.add.image(x,y,texture),w,h).setDepth(depth),paid:true,textColor:'#57301d'};
@@ -558,6 +558,7 @@ function install(){
     for(const [id,b] of Object.entries(this.boosterButtons))b.tx.setText(String(this.inventory[id]));
   };
   p.openPaidShop=function(){
+    if(!royalShopAvailable())return false;
     if(this._paidShopModal?.active)return;
     const box=this.add.container(0,0).setDepth(90);this._paidShopModal=box;
     const close=()=>{box.destroy();this._paidShopModal=null};
@@ -645,6 +646,7 @@ function install(){
         if(pending)return;
         pending=true;this.fx?.click?.();setStatus(window.BerriesI18n.t('purchase.opening'));
         controls.forEach(c=>c.hit.disableInteractive());
+        if(!royalShopAvailable())return;
         const result=await window.BerriesPlatform.purchaseProduct(id);
         if(result.ok){
           this.fx?.reward?.();setStatus(successText);
@@ -1177,6 +1179,7 @@ function install(){
 
   const withPopupAssets=(original,group)=>async function(...args){
     const selected=typeof group==='function'?group(...args):group;
+    if(selected==='royalShop'&&!royalShopAvailable())return false;
     this._popupAssetPending??=new Set();
     if(this._popupAssetPending.has(selected))return;
     this._popupAssetPending.add(selected);

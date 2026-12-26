@@ -5,10 +5,12 @@ const registry=new Map(),config=window.BerriesPlatformConfig||{};
 const requestedPlatform=config.platform||'local',mock=window.BERRIES_PREVIEW===true&&window.BERRIES_REWARDED_MOCK===true&&requestedPlatform==='local';
 const platformId=mock?'local-rewarded-mock':requestedPlatform,supported=['ru'];
 const COOLDOWN=120000,COOLDOWN_KEY='berries_rewarded_last_at'+(mock?'_preview_mock':'');
-let adapter=null,initPromise=null,adPromise=null,adPurpose=null,purchasePromise=null;
+let adapter=null,initPromise=null,adPromise=null,adPurpose=null;
+// VK V2.1 release policy: no real-money purchases, regardless of provider capabilities.
+const REAL_MONEY_PURCHASES=false;
 let language={detected:'ru',current:'ru',supported:[...supported]};
 let block={reason:'unavailable',remainingMs:0};
-const capabilities=()=>({cloud:false,rewarded:false,purchases:false,...adapter?.capabilities});
+const capabilities=()=>({cloud:false,rewarded:false,...adapter?.capabilities,purchases:REAL_MONEY_PURCHASES&&adapter?.capabilities?.purchases===true});
 function register(id,factory){
   if(initPromise)throw Error('Platform registration must finish before init');
   if(registry.has(id)||typeof factory!=='function')throw Error('Invalid platform registration: '+id);
@@ -62,18 +64,8 @@ function showRewardedVideo(purpose='general'){
     finally{window.BerriesLifecycle?.set('advertisement',false)}
   })().finally(()=>{adPromise=null;adPurpose=null});return adPromise;
 }
-function purchaseProduct(id){
-  if(purchasePromise)return purchasePromise;
-  purchasePromise=(async()=>{
-    await init();
-    if(!capabilities().purchases)return {ok:false,reason:'unavailable'};
-    if(!window.BerriesCampaign?.ROYAL_PRODUCTS?.[id])return {ok:false,reason:'unknown_product'};
-    window.BerriesLifecycle?.set('purchase',true);
-    try{return await adapter.purchaseProduct(id)}
-    catch{return {ok:false,reason:'cancelled'}}
-    finally{window.BerriesLifecycle?.set('purchase',false)}
-  })().finally(()=>{purchasePromise=null});return purchasePromise;
-}
+// Deliberately never initialize or invoke a payment provider in this build.
+const purchaseProduct=async()=>({ok:false,reason:'unavailable'});
 const api={
   id:platformId,register,init,languageReady:()=>init().then(()=>({...language})),
   loadingReady:()=>invoke('loadingReady'),
@@ -82,10 +74,11 @@ const api={
   restoreProgress:()=>invoke('restoreProgress'),
   saveProgress(data){return capabilities().cloud&&adapter?.saveProgress?.(data)||false;},
   flushProgress:()=>invoke('flushProgress'),
-  getPurchaseCatalog:async()=>{await init();return capabilities().purchases?await adapter.getPurchaseCatalog?.()||[]:[]},
-  restorePurchases:async()=>{await init();return capabilities().purchases?await adapter.restorePurchases?.()||[]:[]},
+  getPurchaseCatalog:async()=>[],
+  restorePurchases:async()=>[],
   purchaseProduct,showRewardedVideo,showRewardedLife:()=>showRewardedVideo('map_life'),rewardedCooldownRemaining,rewardedCooldownLabel,rewardedOfferEligible,
   REWARDED_COOLDOWN_MS:COOLDOWN,
+  get realMoneyPurchasesEnabled(){return REAL_MONEY_PURCHASES},
   get capabilities(){return capabilities()},
   get canRewardedLife(){return capabilities().rewarded||capabilities().rewardedLife===true},
   get rewardedMock(){return mock},
