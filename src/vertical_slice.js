@@ -17,6 +17,10 @@ function loadSave(){return Campaign.read()}
 function saveLocal(data){localStorage.setItem(KEY,JSON.stringify(data));window.BerriesYandex?.saveCloudData?.(data,false)}
 function fit(img,maxW,maxH){const s=Math.min(maxW/img.width,maxH/img.height);img.setScale(s);return img}
 
+// Yandex Games requires Web Audio only, with silent fallback (no HTML media session).
+function webAudioConfig(scope=window){return {noAudio:!(scope.AudioContext||scope.webkitAudioContext),disableWebAudio:false}}
+function hasWebAudio(scene){return typeof scene.sound?.context?.createBufferSource==='function'}
+
 // Fast boot: only the title artwork is blocking. Everything needed after the title
 // is fetched in the background while the player already sees the game.
 const ASSET_REV='ui-20260928-daily4';
@@ -25,7 +29,7 @@ function ensureDailyAssets(scene){
   window.__berriesDailyAssetsPromise=new Promise(resolve=>{
     let queued=0;
     const I=(k,p)=>{if(scene.textures.exists(k))return;scene.load.image(k,p+'?v='+ASSET_REV);queued++};
-    const A=(k,p)=>{if(scene.cache.audio.exists(k))return;scene.load.audio(k,p);queued++};
+    const A=(k,p)=>{if(!hasWebAudio(scene)||scene.cache.audio.exists(k))return;scene.load.audio(k,p);queued++};
     A('sfx_combo_glitter','audio/sfx/combo_glitter_chime.mp3');
     I('daily_popup','assets/ui/popups/popup_everyday.png');
     I('daily_chest_closed','assets/ui/popups/gift_01.png');
@@ -52,7 +56,7 @@ function ensureCoreAssets(scene){
       scene.load.image(k,p+'?v='+ASSET_REV);queued++;
     };
     const A=(k,p)=>{
-      if(scene.cache.audio.exists(k))return;
+      if(!hasWebAudio(scene)||scene.cache.audio.exists(k))return;
       scene.load.audio(k,p);queued++;
     };
 
@@ -128,7 +132,7 @@ class Sfx{
   set muted(v){this._muted=!!v;localStorage.setItem("berries_sfx_muted",v?"1":"0");if(v)this.stopAll()}
   stopAll(){for(const timer of this.berryTimers||[])timer.remove(false);this.berryTimers?.clear();for(const timer of this.sampleTimers||[])timer.remove(false);this.sampleTimers?.clear();for(const pool of Object.values(this.voices))for(const sound of pool)sound.stop();for(const node of this.nodes){try{node.stop()}catch{}}this.nodes.clear()}
   sample(key,volume=.5,detune=0,seek=0,durationMs=0){
-    if(!this.s.cache.audio.exists(key))return false;
+    if(!hasWebAudio(this.s)||!this.s.cache.audio.exists(key))return false;
     if(this.muted||window.BerriesLifecycle.paused||document.hidden)return true;
     this.unlock();
     const now=performance.now(),stamp='sample:'+key;
@@ -166,7 +170,7 @@ class Sfx{
     return this.sample('sfx_berry_pop',.18,(Math.random()-.5)*70+Math.min(chain-1,4)*10);
   }
   iceBreak(){if(!this.sample('sfx_ice_break',.45))this.crack()}
-  ctx(){return this.s.sound?.context}
+  ctx(){return hasWebAudio(this.s)?this.s.sound.context:null}
   unlock(){const c=this.ctx();if(!window.BerriesLifecycle.paused&&c?.state==='suspended')c.resume().catch(()=>{})}
   can(name,ms=28){const n=performance.now();if((this.last[name]||0)+ms>n)return false;this.last[name]=n;return true}
   tone(f,d=.06,g=.02,t='sine',end=0,delay=0){if(this.muted||window.BerriesLifecycle.paused)return;this.unlock();const c=this.ctx();if(!c)return;const n=c.currentTime+delay,o=c.createOscillator(),a=c.createGain();o.type=t;o.frequency.setValueAtTime(f,n);if(end)o.frequency.exponentialRampToValueAtTime(Math.max(55,f+end),n+d);a.gain.setValueAtTime(.0001,n);a.gain.exponentialRampToValueAtTime(g*this.master,n+.004);a.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(a).connect(c.destination);this.nodes.add(o);o.onended=()=>this.nodes.delete(o);o.start(n);o.stop(n+d+.03)}
@@ -263,12 +267,12 @@ get muted(){return this._muted}
 set muted(v){this._muted=!!v;try{localStorage.setItem('berries_music_muted',v?'1':'0')}catch{}if(v)this.stop()}
 play(key){
 this.wanted=key;
-if(this.closed||this.muted||this.current===key)return;
+if(!hasWebAudio(this.s)||this.closed||this.muted||this.current===key)return;
 this.stop();
 if(!this.s.cache.audio.exists(key)){
 if(!MUSIC_TRACKS[key]||this.loading===key)return;
 this.loading=key;
-this.s.load.once('filecomplete-audio-'+key,()=>{this.loading=null;if(!this.closed&&!this.muted&&this.wanted===key)this.play(key)});
+this.s.load.once('filecomplete-audio-'+key,()=>{this.loading=null;if(hasWebAudio(this.s)&&!this.closed&&!this.muted&&this.wanted===key)this.play(key)});
 this.s.load.audio(key,MUSIC_TRACKS[key]);
 if(!this.s.load.isLoading())this.s.load.start();
 return;
@@ -293,7 +297,7 @@ this.duckTimer=this.s.time.delayedCall(ms,()=>{
 });
 }
 accent(kind,repeatClassic=false){
-if(this.closed||this.muted||this.paused||window.BerriesLifecycle.paused||document.hidden)return false;
+if(!hasWebAudio(this.s)||this.closed||this.muted||this.paused||window.BerriesLifecycle.paused||document.hidden)return false;
 const key=kind==='victory'?'music_victory_accent':'music_combo_accent';
 if(!this.s.cache.audio.exists(key))return false;
 const now=this.s.time.now;
@@ -765,7 +769,7 @@ class Play extends Phaser.Scene{
 
 }
 
-const game=new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor:'#183d24',scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH,width:W,height:H},render:{antialias:true,pixelArt:false,roundPixels:false},scene:[Boot,Title,Map,Play]});
+const game=new Phaser.Game({type:Phaser.AUTO,parent:'game',audio:webAudioConfig(),width:W,height:H,backgroundColor:'#183d24',scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH,width:W,height:H},render:{antialias:true,pixelArt:false,roundPixels:false},scene:[Boot,Title,Map,Play]});
 game.sound.pauseOnBlur=false;
 window.__berriesGame=game;
 })();
