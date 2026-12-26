@@ -14,7 +14,7 @@ const FALLBACK={locked:'level_locked_new',available:'level_current_new',complete
 const point=(x,y)=>[x/960,y/540];
 const route=points=>points.map(([x,y])=>point(x,y));
 const chestAnchors=points=>Object.fromEntries(Object.entries(points).map(([n,[x,y]])=>[n,point(x,y)]));
-const SHEETS={
+const BASE_SHEETS={
  border:{mode:'calm',index:0,title:'Пограничная тропа',file:'map-border.webp',
    route:route([[130,439],[202,421],[291,417],[378,418],[451,392],[523,383],[591,401],[668,433],[742,443],[812,433],[848,382],[789,348],[665,330],[550,292],[610,243],[688,236],[792,252],[889,221],[822,177],[760,163]]),
    start:point(50,420),end:point(674,138),
@@ -38,6 +38,43 @@ const SHEETS={
    start:point(902,335),end:point(570,232),
    chestAnchors:chestAnchors({"23":[805,310],"25":[438,303],"28":[100,250],"30":[352,185]})}
 };
+// Owner export of her own map editor placements (all sizes are visual widths,
+// world pixels at 1920×1080). Raw original is preserved verbatim at
+// data/maps/owner-layout-20261226.json. The small explicit corrections below
+// only resolve actual map/HUD/hit-area collisions, never alter IDs or prices.
+// In production no uploaded JSON is read from player storage.
+const OWNER_LAYOUT={
+ "border":{"level:1":{"x":716.55,"y":410.39,"size":116},"level:2":{"x":645.58,"y":521.02,"size":88},"level:3":{"x":440.58,"y":568.81,"size":108},"level:4":{"x":516.12,"y":665.35,"size":98},"level:5":{"x":306.09,"y":914.47,"size":126},"level:6":{"x":465.7,"y":822.65,"size":98},"level:7":{"x":758.83,"y":830.57,"size":108},"level:8":{"x":1042.13,"y":755.6,"size":108},"level:9":{"x":1165.47,"y":770.81,"size":108},"level:10":{"x":1435.31,"y":919.59,"size":99},"level:11":{"x":1600.95,"y":881.84,"size":99},"level:12":{"x":1698.79,"y":777.2,"size":102},"level:13":{"x":1584.1,"y":713.36,"size":108},"level:14":{"x":1321.95,"y":660.78,"size":108},"level:15":{"x":1108.3,"y":564.16,"size":93},"level:16":{"x":1259.81,"y":474.54,"size":93},"level:17":{"x":1668.96,"y":507.1,"size":108},"level:18":{"x":1785.33,"y":427.84,"size":84},"level:19":{"x":1397.1,"y":296.63,"size":78},"level:20":{"x":1483.25,"y":224.61,"size":78},"chest:5":{"x":638.97,"y":891.16,"size":150},"chest:10":{"x":1240.75,"y":988.61,"size":130},"chest:15":{"x":1100.2,"y":468.24,"size":120},"chest:20":{"x":1851.59,"y":114.84,"size":120},"portal:1":{"x":1828,"y":287.08,"size":184},"hud:header":{"x":960,"y":77,"size":500},"hud:subtitle":{"x":960,"y":173,"size":460},"hud:mode":{"x":234.87,"y":201.58,"size":400}},
+ "ice":{"level:21":{"x":144,"y":766.8,"size":116},"level:22":{"x":304.33,"y":736.22,"size":108},"level:23":{"x":479.24,"y":654.36,"size":108},"level:24":{"x":634.76,"y":621.27,"size":108},"level:25":{"x":784.98,"y":572.78,"size":116},"level:26":{"x":1122.56,"y":497.75,"size":108},"level:27":{"x":1246.36,"y":517.94,"size":108},"level:28":{"x":1392,"y":442.8,"size":108},"level:29":{"x":1546.51,"y":415.44,"size":108},"level:30":{"x":1746.46,"y":399.24,"size":116},"chest:25":{"x":802.98,"y":808.78,"size":140},"chest:30":{"x":1797.89,"y":204.11,"size":130},"portal:1":{"x":1794,"y":553,"size":184},"portal:-1":{"x":114,"y":617,"size":184},"hud:header":{"x":960,"y":77,"size":500},"hud:subtitle":{"x":960,"y":173,"size":460},"hud:mode":{"x":250,"y":173,"size":400}},
+ "valley":{"level:41":{"x":278.89,"y":957.16,"size":96},"level:42":{"x":444.42,"y":936.99,"size":108},"level:43":{"x":712.25,"y":948.76,"size":108},"level:44":{"x":965.82,"y":951.88,"size":108},"level:45":{"x":1193.43,"y":899.56,"size":116},"level:46":{"x":869.68,"y":838.33,"size":108},"level:47":{"x":586.02,"y":823.71,"size":96},"level:48":{"x":308.01,"y":787.49,"size":108},"level:49":{"x":183.02,"y":700.83,"size":118},"level:50":{"x":486.15,"y":646.32,"size":116},"level:51":{"x":760.8,"y":659.31,"size":108},"level:52":{"x":1361.08,"y":638.88,"size":93},"level:53":{"x":1535.56,"y":582.74,"size":102},"level:54":{"x":1266.49,"y":535.93,"size":93},"level:55":{"x":782.43,"y":486.97,"size":106},"level:56":{"x":906.8,"y":401.74,"size":88},"level:57":{"x":1191.34,"y":432,"size":92},"level:58":{"x":1617.78,"y":416.47,"size":98},"level:59":{"x":1379.37,"y":322.83,"size":89},"level:60":{"x":1551.74,"y":286.1,"size":79},"chest:45":{"x":1146.41,"y":746.68,"size":130},"chest:50":{"x":344.87,"y":552.08,"size":130},"chest:55":{"x":689.3,"y":418.67,"size":130},"chest:60":{"x":1683.74,"y":276.46,"size":90},"portal:1":{"x":1794,"y":409,"size":184},"portal:-1":{"x":130.81,"y":456.36,"size":184},"hud:header":{"x":960,"y":77,"size":500},"hud:subtitle":{"x":960,"y":173,"size":460},"hud:mode":{"x":250,"y":173,"size":400}},
+ "magic":{"level:1":{"x":296.91,"y":1029.5,"size":101},"level:2":{"x":517.42,"y":980.42,"size":101},"level:3":{"x":674.59,"y":901.58,"size":109},"level:4":{"x":544.01,"y":789.43,"size":91},"level:5":{"x":724.51,"y":655.44,"size":106},"level:6":{"x":947.53,"y":633.13,"size":99},"level:7":{"x":1034.14,"y":701.02,"size":89},"level:8":{"x":1162.31,"y":734.03,"size":97},"level:9":{"x":1295.26,"y":717.35,"size":98},"level:10":{"x":1454.64,"y":624.45,"size":114},"level:11":{"x":1714.16,"y":606.84,"size":108},"level:12":{"x":1804.1,"y":514.52,"size":93},"level:13":{"x":1712.87,"y":443.51,"size":93},"level:14":{"x":1577.27,"y":422.62,"size":98},"level:15":{"x":1337.69,"y":451.92,"size":106},"level:16":{"x":1143.98,"y":476.62,"size":98},"level:17":{"x":958.44,"y":465.57,"size":98},"level:18":{"x":666.97,"y":435.82,"size":88},"level:19":{"x":539.74,"y":393.74,"size":88},"level:20":{"x":1020.42,"y":367.71,"size":86},"chest:3":{"x":828.23,"y":824.19,"size":130},"chest:5":{"x":490.15,"y":567.71,"size":130},"chest:8":{"x":1234,"y":863.7,"size":130},"chest:10":{"x":1573.14,"y":739.2,"size":130},"chest:13":{"x":1780.49,"y":360.94,"size":120},"chest:15":{"x":1457.89,"y":371.84,"size":110},"chest:18":{"x":866.81,"y":541.99,"size":120},"chest:20":{"x":902.82,"y":347.55,"size":110},"portal:1":{"x":1838,"y":697.14,"size":164},"hud:header":{"x":960,"y":77,"size":500},"hud:subtitle":{"x":960,"y":173,"size":460},"hud:mode":{"x":250,"y":173,"size":400}},
+ "wildwood":{"level:21":{"x":1479.66,"y":1011.91,"size":116},"level:22":{"x":1700.75,"y":882.65,"size":108},"level:23":{"x":1398.76,"y":759.36,"size":108},"level:24":{"x":519.85,"y":795.79,"size":108},"level:25":{"x":268.56,"y":754.32,"size":116},"level:26":{"x":356.42,"y":583.41,"size":108},"level:27":{"x":628.49,"y":548.48,"size":108},"level:28":{"x":975.42,"y":537.97,"size":108},"level:29":{"x":937.08,"y":403.66,"size":108},"level:30":{"x":710.42,"y":385.31,"size":106},"chest:23":{"x":1169.52,"y":647.26,"size":130},"chest:25":{"x":128.8,"y":682.57,"size":140},"chest:28":{"x":1121.24,"y":479.02,"size":120},"chest:30":{"x":486.79,"y":355.31,"size":120},"portal:1":{"x":256.77,"y":325.58,"size":184},"portal:-1":{"x":1804.8,"y":745.2,"size":184},"hud:header":{"x":960,"y":77,"size":500},"hud:subtitle":{"x":960,"y":173,"size":460},"hud:mode":{"x":250,"y":173,"size":400}}
+};
+const OWNER_ADJUSTMENTS={
+ "border":{"level:4":{"y":676},"level:10":{"y":882.5},"level:20":{"x":1497.25},"chest:5":{"x":625.7,"y":864},"chest:15":{"y":451.9},"chest:20":{"x":1661,"y":216},"portal:1":{"x":1818}},
+ "ice":{"chest:30":{"y":221}},
+ "valley":{"chest:55":{"x":660.3},"chest:60":{"y":267.5}},
+ "magic":{"level:1":{"y":1027.5},"level:3":{"y":893.5},"level:7":{"x":1049.2},"level:12":{"x":1813.2,"y":500.4},"level:20":{"y":364.4},"chest:10":{"x":1581},"chest:13":{"y":331.4},"chest:18":{"x":833.5,"y":537.8},"portal:1":{"x":1828,"y":734}},
+ "wildwood":{}
+};
+const OWNER_MODE_PORTALS={"border":{"x":482,"y":421,"size":184},"magic":{"x":394,"y":749,"size":184}};
+
+const normalized=o=>[o.x/W,o.y/H];
+function ownerSheet(id,base){
+ const raw=OWNER_LAYOUT[id];if(!raw)return base;
+ const adjusted=Object.fromEntries(Object.entries(raw).map(([key,o])=>[key,{...o,...OWNER_ADJUSTMENTS[id]?.[key]}]));
+ const keyed=prefix=>Object.fromEntries(Object.entries(adjusted).filter(([key])=>key.startsWith(prefix+':')).map(([key,o])=>[key.slice(prefix.length+1),o]));
+ const levelLayout=keyed('level'),chestLayout=keyed('chest'),portalLayout=keyed('portal'),hud=keyed('hud');
+ const levelPoints=Object.entries(levelLayout).sort(([a],[b])=>Number(a)-Number(b)).map(([,o])=>normalized(o));
+ const modeLayout=OWNER_MODE_PORTALS[id]||null;
+ return {...base,route:levelPoints,levelLayout,chestLayout,portalLayout,hud,
+  start:portalLayout['-1']?normalized(portalLayout['-1']):base.start,
+  end:portalLayout['1']?normalized(portalLayout['1']):base.end,
+  chestAnchors:Object.fromEntries(Object.entries(chestLayout).map(([n,o])=>[n,normalized(o)])),
+  modePortal:modeLayout?normalized(modeLayout):null,modeLayout
+ };
+}
+const SHEETS=Object.fromEntries(Object.entries(BASE_SHEETS).map(([id,base])=>[id,ownerSheet(id,base)]));
 const BY_MODE={calm:['border','ice','valley'],wild:['magic','wildwood']};
 const PREVIEW_ORDER=['border','ice','valley','magic','wildwood'];
 let previewIndex=0;
@@ -140,42 +177,78 @@ function placement(point,w,h,obstacles,maxY=911){
  }
  return best;
 }
+// Largest actual HUD hit areas, plus the owner's exact movable HUD pieces.
+// Keep touch rectangles independently readable without inflating visual art.
+const MAP_BOTTOM_SAFE=1078,MAP_EDGE_SAFE=10,MAP_HIT_GAP=4;
+function footerLayout(map){
+ const f={royal:{x:250,y:1006,w:420,h:140},lives:{x:710,y:1006,w:396,h:126},timer:{x:1100,y:1006,w:390,h:140},shop:{x:1640,y:1006,w:520,h:140}};
+ // Preserve the owner's low-path nodes instead of lifting them off the art.
+ // Move only the affected panels on the specific maps with low path objects.
+ if(map?.id==='border'){f.royal={x:210,y:775,w:396,h:132};f.timer.x=1080;f.timer.y=290;}
+ if(map?.id==='magic'){f.royal.y=900;f.lives.x=770;f.lives.y=1015;f.timer.x=1170;}
+ if(map?.id==='wildwood')f.shop.y=230;
+ return f;
+}
+function hudHitBoxes(map){
+ const boxes=[hitBox(250,72,400,108),hitBox(560,72,152,152),hitBox(1560,76,470,150),hitBox(1848,68,122,122)];
+ for(const [key,h] of Object.entries(map.hud||{})){
+  const height=h.size*(key==='header'?.264:key==='subtitle'?.12:.22);
+  boxes.push(hitBox(h.x,h.y,h.size,height));
+ }
+ // Valley is a closed map-only demo; it has no real bottom gameplay panels.
+ // Actual and preview HUD alternatives are reserved as a union on other
+ // maps so their authored element centers never change by preview mode.
+ if(!map.demo)for(const h of Object.values(footerLayout(map)))boxes.push(hitBox(h.x,h.y,h.w,h.h));
+ if(['border','valley','magic','wildwood'].includes(map.id)){
+  boxes.push(hitBox(1370,78,250,84),hitBox(1650,78,250,84));
+ }else{
+  boxes.push(hitBox(576,1006,430,92),hitBox(1360,1006,430,92),hitBox(960,957,410,40));
+ }
+ return boxes;
+}
 function geometry(map,mobile,Campaign){
- const positions=routePoints(map.route,map.levels.length);
+ const fallbackPositions=routePoints(map.route,map.levels.length);
+ const positions=map.levels.map((n,i)=>{
+  const o=map.levelLayout?.[n];return o?[o.x,o.y]:fallbackPositions[i];
+ });
  const sizeTargets=positions.map(([x,y],i)=>{
-  const n=map.levels[i],major=n%5===0||i===0||i===positions.length-1;
+  const n=map.levels[i],owner=map.levelLayout?.[n];
+  if(owner)return {size:owner.size,maxTouch:Math.max(96,owner.size)};
+  const major=n%5===0||i===0||i===positions.length-1;
   const nearest=positions.reduce((least,[a,b],j)=>j===i?least:Math.min(least,Math.max(Math.abs(a-x),Math.abs(b-y))),Infinity);
   const maxTouch=Math.round(Math.max(54,Math.min(major?116:108,nearest*.86)));
   return {size:mobile?maxTouch:Math.min(maxTouch,major?104:96),maxTouch};
  });
  const level=positions.map(([x,y],i)=>{
-  const size=sizeTargets[i].size,n=map.levels[i];return {n,x,y,size,hit:hitBox(x,y,size,size)};
+  const size=sizeTargets[i].size,n=map.levels[i],touch=sizeTargets[i].maxTouch;
+  return {n,x,y,size,hit:hitBox(x,y,touch,touch)};
  });
- // Evaluate every chest and portal against the larger mobile geometry, even
- // on desktop, so responsive layout can never fling a reward across a river.
- const obstacles=level.map((p,i)=>hitBox(p.x,p.y,sizeTargets[i].maxTouch,sizeTargets[i].maxTouch));
+ // Same centers and the same independent touch geometry on every screen.
+ const obstacles=level.map(p=>p.hit).concat(hudHitBoxes(map));
  const worldPoint=xy=>xy.map((v,i)=>v*(i===0?W:H));
  const authoredAt=(xy,w,h)=>{
   if(!xy)return null;
   const [x,y]=worldPoint(xy),hit=hitBox(x,y,w,h);
-  if(x-hit.hw<22||x+hit.hw>W-22||y-hit.hh<190||y+hit.hh>942||obstacles.some(o=>overlaps(o,hit,10)))return null;
+  if(x-hit.hw<MAP_EDGE_SAFE-1e-6||x+hit.hw>W-MAP_EDGE_SAFE+1e-6||y-hit.hh<MAP_EDGE_SAFE-1e-6||y+hit.hh>MAP_BOTTOM_SAFE+1e-6||obstacles.some(o=>overlaps(o,hit,MAP_HIT_GAP)))return null;
   return {x,y,hit};
  };
- const reserve=(xy,w,h,fallback)=>{
+ const reserve=(xy,w,h,fallback,size)=>{
   const explicit=authoredAt(xy,w,h);
-  if(explicit){obstacles.push(explicit.hit);return explicit}
-  // Unknown future content may use a geometric fallback, but the currently
-  // authored five sheets fit these bounds without moving their anchors.
-  const at=fallback&&placement(fallback,w,h,obstacles,942);
+  if(explicit){obstacles.push(explicit.hit);return {...explicit,size}}
+  // Only unavailable/unknown future content can need fallback placement.
+  const at=fallback&&placement(fallback,w,h,obstacles,MAP_BOTTOM_SAFE);
   if(!at)return null;
-  const [x,y]=at,hit=hitBox(x,y,w,h);obstacles.push(hit);return {x,y,hit};
+  const [x,y]=at,hit=hitBox(x,y,w,h);obstacles.push(hit);return {x,y,hit,size};
  };
+ const portalDims=visual=>[Math.max(150,visual),Math.max(132,visual*154/184)];
  const portals={};
  for(const [dir,xy] of [[-1,map.start],[1,map.end]]){
   if(dir<0&&map.index===0)continue;
-  const p=reserve(xy,184,154,worldPoint(xy));if(p)portals[dir]=p;
+  const visual=map.portalLayout?.[dir]?.size??184,[w,h]=portalDims(visual);
+  const p=reserve(xy,w,h,worldPoint(xy),visual);if(p)portals[dir]=p;
  }
- const modePortal=map.modePortal?reserve(map.modePortal,184,154,worldPoint(map.modePortal)):null;
+ const modeVisual=map.modeLayout?.size??184,[mw,mh]=portalDims(modeVisual);
+ const modePortal=map.modePortal?reserve(map.modePortal,mw,mh,worldPoint(map.modePortal),modeVisual):null;
  const chests=[];
  for(const n of chestLevels(map,Campaign)){
   const i=map.levels.indexOf(n);if(i<0)continue;
@@ -183,8 +256,8 @@ function geometry(map,mobile,Campaign){
   let dx=neighbor?.x-q.x||100,dy=neighbor?.y-q.y||0;
   let s=Math.hypot(dx,dy)||1;
   const a=[q.x-dy/s*145,q.y+dx/s*145],b=[q.x+dy/s*145,q.y-dx/s*145];
-  const anchor=map.chestAnchors?.[n];
-  const p=reserve(anchor,160,154,anchor?worldPoint(anchor):i%2===0?a:b);
+  const anchor=map.chestAnchors?.[n],visual=map.chestLayout?.[n]?.size??160,touch=Math.max(120,visual);
+  const p=reserve(anchor,touch,touch,anchor?worldPoint(anchor):i%2===0?a:b,visual);
   if(p)chests.push({...p,n,kind:kindFor(n,map)});
  }
  return {level,portals,chests,modePortal};
@@ -249,36 +322,58 @@ function drawLevel(scene,p,status,open){
  }
  number(scene,x,y+centerY,n,digits,done?'#532b1b':'#fff8dd',done?'#fff1c1':'#261a1d')
   .setStroke(done?'#fff1c1':'#20151b',4).setDepth(6).setData({routeText:'level',level:n});
- tap(scene,x,y,p.size,p.size,'level',n,open,8);
+ tap(scene,x,y,p.hit.hw*2,p.hit.hh*2,'level',n,open,8);
+}
+// Existing foliage-carved wood artwork keeps map navigation in the same visual language as the game.
+function woodPlaque(scene,x,y,w,h,depth=14,art='wood_flat',data={}){
+ const bg=scene.add.image(x,y,art).setDisplaySize(w,h).setDepth(depth).setData(data);
+ return bg;
+}
+function fitMapText(t,maxW,maxH=Infinity){
+ // The text and artwork are vertically centered at the same origin; no optical y-shift per locale.
+ t.setScale(Math.min(1,maxW/Math.max(1,t.width),maxH/Math.max(1,t.height)));
+ return t;
+}
+function motionReduced(){
+ return !!globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+function portalArtwork(scene,p,color,unlocked,data={}){
+ const {x,y,hit}=p;
+ const w=Math.min(hit.hw*2,Number.isFinite(p.size)&&p.size>0?p.size:hit.hw*2);
+ const h=Math.min(hit.hh*2,w*.84),py=y-h*.12;
+ const aura=scene.add.graphics().setPosition(x,py).setDepth(4.5);
+ if(unlocked){
+  aura.fillStyle(color,.10).fillEllipse(0,0,w*.87,h*.82);
+  aura.lineStyle(12,color,.14).strokeEllipse(0,0,w*.83,h*.77);
+  aura.lineStyle(3,color,.72).strokeEllipse(0,0,w*.80,h*.73);
+  if(!motionReduced())scene.tweens.add({targets:aura,alpha:{from:.66,to:1},scale:{from:.97,to:1.04},duration:1000,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+ }
+ // This is the original illustrated magic cloud, not another procedural flat oval.
+ const cloud=fit(scene.add.image(x,py,'chaos_cloud'),w*.84,h*.78).setDepth(5).setData(data);
+ if(!unlocked)cloud.setTint(0x9b9586).setAlpha(.68);
+ return {x,y,w,h,py,cloud};
+}
+function portalPlaque(scene,p,layout,copy,kind,id,unlocked=true){
+ const {x,y,w,h}=layout,cy=y+h*.29,ph=h*.40,pw=w*.99;
+ const plaque=woodPlaque(scene,x,cy,pw,ph,6,'wood_flat',{routeArt:'portalPlaque',routeKind:kind,routeId:id});
+ if(!unlocked)plaque.setTint(0xaaa090);
+ const words=copy.trim().split(/\s+/);
+ const wrapped=words.length>1&&copy.length>9?words.slice(0,Math.ceil(words.length/2)).join(' ')+'\n'+words.slice(Math.ceil(words.length/2)).join(' '):copy;
+ const text=label(scene,x,cy,wrapped,Math.max(23,Math.min(31,w*.168)),unlocked?'#fff5cf':'#f1e7cf',{stroke:'#542719',strokeThickness:4,lineSpacing:-4}).setDepth(6.2)
+  .setData({routeText:kind,routeId:id});
+ fitMapText(text,pw*.88,ph*.88);
+ return plaque;
 }
 function drawPortal(scene,point,dir,labelText,mode,unlocked,callback){
- const {x,y,hit}=point,py=y-14;
- const wild=mode==='wild',gold=0xffd782,violet=0xe7a6ff;
- const main=unlocked?(wild?violet:gold):0xb8a08c;
- const ring=scene.add.graphics().setDepth(5).setData({routeArt:'portal',direction:dir,unlocked});
- ring.fillStyle(0x221b29,.48).fillEllipse(x,py+16,134,95);
- ring.fillStyle(unlocked?(wild?0x662db2:0xb0632d):0x4b424b,.92).fillEllipse(x,py,117,91);
- ring.fillStyle(unlocked?(wild?0x4b297a:0x603620):0x342d39,.94).fillEllipse(x,py,96,72);
- ring.lineStyle(7,0x342128,.92).strokeEllipse(x,py,116,91);
- ring.lineStyle(4,main,unlocked?.99:.74).strokeEllipse(x,py,119,94);
- ring.lineStyle(2,main,unlocked?.75:.34).strokeEllipse(x,py,97,73);
+ const {x,y,hit}=point,wild=mode==='wild';
+ const layout=portalArtwork(scene,point,wild?0xf0b5ff:0xffe6a3,unlocked,{routeArt:'portal',direction:dir,unlocked});
  if(unlocked){
-  const aura=scene.add.graphics().setPosition(x,py).setDepth(4.5);
-  aura.lineStyle(15,main,.12).strokeEllipse(0,0,126,101);
-  aura.lineStyle(5,main,.29).strokeEllipse(0,0,129,105);
-  const orbit=scene.add.graphics().setPosition(x,py).setDepth(5.5);
-  for(let i=0;i<8;i++){
-   const angle=i*Math.PI/4;
-   orbit.fillStyle(main,i%2===0?.97:.42).fillCircle(Math.cos(angle)*61,Math.sin(angle)*49,i%2===0?4.7:2.9);
-  }
-  scene.tweens.add({targets:orbit,angle:360,duration:2800,repeat:-1,ease:'Linear'});
-  scene.tweens.add({targets:aura,alpha:{from:.66,to:1},scale:{from:.95,to:1.13},duration:920,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+  const arrow=fit(scene.add.image(x,layout.py,'ui_back'),layout.w*.32,layout.h*.42).setFlipX(dir>0).setDepth(5.8)
+   .setData({routeArt:'portalArrow',direction:dir});
+ }else{
+  fit(scene.add.image(x,layout.py,texture(scene,btnKey('locked'),FALLBACK.locked)),layout.w*.43,layout.h*.46).setDepth(5.8);
  }
- label(scene,x,py,unlocked?(dir<0?'‹':'›'):'🔒',unlocked?59:30,unlocked?'#fff5d5':'#e0cbbc')
-  .setDepth(6);
- const text=badge(scene,x,y+47,(dir<0?'‹ ':'')+labelText+(dir>0?' ›':''),23).setDepth(6);
- // All click rects were collision-checked in layout; labels can be slightly wider, never clickable.
- text.setScale(Math.min(1,hit.hw*1.95/text.width));
+ portalPlaque(scene,point,layout,labelText,'portal',dir,unlocked);
  tap(scene,x,y,hit.hw*2,hit.hh*2,'portal',dir,callback,9);
 }
 function arrival(scene,geometry,view){
@@ -291,23 +386,23 @@ function arrival(scene,geometry,view){
  scene.tweens.add({targets:halo,scale:2.2,alpha:0,duration:390,ease:'Quad.out',onComplete:()=>halo.destroy()});
 }
 function drawChest(scene,stop,status,act){
- const {x,y,n,kind,hit}=stop;
+ const {x,y,n,kind,hit}=stop,visual=stop.size??hit.hw*2,hw=visual/2,hh=visual/2;
  const active=status==='ready',claimed=status==='claimed';
  const tex=texture(scene,chestKey(kind,claimed?'open':'closed'),'chaos_chest');
  // A dark plum shadow and warm edge separate the real art from snow, grass
  // or purple water. Locked chests no longer disappear under low opacity.
  const backing=scene.add.graphics().setDepth(3.2);
  const glowColor=active?0xffdc67:claimed?0xa9d88b:0xe9bc68;
- backing.fillStyle(0x30202c,.56).fillEllipse(x,y-6,hit.hw*1.88,hit.hh*1.77);
- backing.lineStyle(active?5:3,glowColor,active?.97:.68).strokeEllipse(x,y-6,hit.hw*1.84,hit.hh*1.73);
- backing.lineStyle(2,0xffefb8,.75).strokeEllipse(x,y-6,hit.hw*1.70,hit.hh*1.61);
+ backing.fillStyle(0x30202c,.56).fillEllipse(x,y-6,hw*1.88,hh*1.77);
+ backing.lineStyle(active?5:3,glowColor,active?.97:.68).strokeEllipse(x,y-6,hw*1.84,hh*1.73);
+ backing.lineStyle(2,0xffefb8,.75).strokeEllipse(x,y-6,hw*1.70,hh*1.61);
  if(active){
-  const glow=scene.add.circle(x,y-6,hit.hw*.92,0xffdb70,.16).setStrokeStyle(5,0xffd75a,.88).setDepth(3.4);
+  const glow=scene.add.circle(x,y-6,hw*.92,0xffdb70,.16).setStrokeStyle(5,0xffd75a,.88).setDepth(3.4);
   scene.tweens.add({targets:glow,scale:{from:.93,to:1.10},alpha:{from:.60,to:1},repeat:-1,yoyo:true,duration:760});
  }
- const icon=fit(scene.add.image(x,y-8,tex),hit.hw*1.96,hit.hh*1.96).setDepth(5).setData({routeArt:'chest',level:n,kind,status});
+ const icon=fit(scene.add.image(x,y-8,tex),hw*1.96,hh*1.96).setDepth(5).setData({routeArt:'chest',level:n,kind,status});
  if(claimed)icon.setAlpha(.90);else if(!active)icon.setAlpha(.98);
- const tag=badge(scene,x,y+hit.hh*.72,claimed?'✓':active?'Забрать':'🔒 '+n,active?26:24,active?'#522b11f5':'#392027f0').setDepth(6);
+ const tag=badge(scene,x,y+hh*.72,claimed?'✓':active?'Забрать':'🔒 '+n,active?26:24,active?'#522b11f5':'#392027f0').setDepth(6);
  tag.setScale(Math.min(1,hit.hw*1.88/tag.width));
  tap(scene,x,y,hit.hw*2,hit.hh*2,'chest',n,act,9);
 }
@@ -390,46 +485,48 @@ function modeCopy(mode){
  if(lang==='tr')return wild?{cta:'Sakin Ormana',portal:'Sakin Orman'}:{cta:'Çılgın Ormana',portal:'Çılgın Orman'};
  return wild?{cta:'В Обычный лес',portal:'Обычный лес'}:{cta:'В Безумный лес',portal:'Безумный лес'};
 }
-function locationRibbon(scene,text){
- const x=W/2,y=174,w=640,h=54;
- const ornament=scene.add.graphics().setDepth(14);
- ornament.fillStyle(0x392332,.94).fillRoundedRect(x-w/2,y-h/2,w,h,20);
- ornament.lineStyle(3,0xe6b66e,.98).strokeRoundedRect(x-w/2,y-h/2,w,h,20);
- ornament.lineStyle(1,0xffe6a2,.76).strokeRoundedRect(x-w/2+6,y-h/2+6,w-12,h-12,16);
- for(const side of [-1,1]){
-  ornament.fillStyle(0xe9c48b,.98).fillCircle(x+side*(w/2-19),y,6);
-  ornament.fillStyle(0xfff0cc,.88).fillCircle(x+side*(w/2-19)-1,y-2,2);
- }
- const t=label(scene,x,y,text,32,'#fff3d4',{stroke:'#623a27',strokeThickness:3}).setDepth(15).setData({routeArt:'locationRibbon'});
- t.setScale(Math.min(1,(w-54)/Math.max(1,t.width)));
+function locationRibbon(scene,text,hud=null){
+ const x=hud?.x??W/2,y=hud?.y??174,w=hud?.size??640,h=hud?.size?Math.max(48,hud.size*.12):54;
+ woodPlaque(scene,x,y,w,h,14,'wood_flat',{routeArt:'locationRibbon'});
+ const trim=scene.add.graphics().setDepth(14.2);
+ trim.lineStyle(2,0xf2cc82,.82); // carved-gold highlights on the painted wood, not a second plate
+ trim.strokeRoundedRect(x-w*.47,y-h*.39,w*.94,h*.78,12);
+ const t=label(scene,x,y,text,35,'#fff5d5',{stroke:'#5b2b1d',strokeThickness:4}).setDepth(15).setData({routeText:'locationRibbon'});
+ fitMapText(t,w*.91,h*.80);
 }
-function drawModeCTA(scene,mode,act){
- const x=250,y=176,w=400,h=84,copy=modeCopy(mode);
- const bg=scene.add.graphics().setDepth(43).setData({routeArt:'modeCTA'});
- bg.fillStyle(0x251729,.96).fillRoundedRect(x-w/2-3,y-h/2+5,w+6,h+5,23);
- bg.fillStyle(0x643477,1).fillRoundedRect(x-w/2,y-h/2,w,h,23);
- bg.fillStyle(0x925aa4,.57).fillRoundedRect(x-w/2+7,y-h/2+7,w-14,32,14);
- bg.lineStyle(5,0xf2c674,1).strokeRoundedRect(x-w/2,y-h/2,w,h,23);
- bg.lineStyle(2,0xffedb5,.8).strokeRoundedRect(x-w/2+7,y-h/2+7,w-14,h-14,17);
- label(scene,x-w/2+37,y,'✦',37,'#ffe184').setDepth(44);
- const text=label(scene,x+14,y,copy.cta,38,'#fff0c1',{stroke:'#452146',strokeThickness:4}).setDepth(45);
- text.setScale(Math.min(1,(w-80)/Math.max(1,text.width)));
- tap(scene,x,y,w,h,'mode','button',act,46);
+function themedCTA(scene,x,y,w,h,copy,{art,id,icon,iconSide=-1,flip=false,glow=null,depth=43,action,actionId,callback,plaqueKey='plevel'}){
+ if(glow!==null){
+  const aura=scene.add.graphics().setPosition(x,y).setDepth(depth-.2);
+  aura.fillStyle(glow,.14).fillEllipse(0,0,w+8,h+8);
+  aura.lineStyle(5,glow,.48).strokeEllipse(0,0,w+4,h+4);
+  if(!motionReduced())scene.tweens.add({targets:aura,alpha:{from:.60,to:1},duration:1000,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+ }
+ woodPlaque(scene,x,y,w,h,depth,plaqueKey,{routeArt:art,routeId:id});
+ if(icon){
+  const iconX=x+iconSide*w*.40;
+  const im=fit(scene.add.image(iconX,y,icon),h*.59,h*.62).setDepth(depth+1).setData({routeArt:'navigationIcon',routeId:id});
+  if(flip)im.setFlipX(true);
+ }
+ const tx=x-(icon?iconSide*w*.025:0);
+ const t=label(scene,tx,y,copy,Math.min(42,h*.46),'#fff3c2',{stroke:'#663115',strokeThickness:5}).setDepth(depth+2)
+  .setData({routeText:art,routeId:id});
+ fitMapText(t,w*(icon?.65:.75),h*.60);
+ const hit=tap(scene,x,y,w,h,action,actionId,callback,depth+3);
+ return hit;
+}
+function drawModeCTA(scene,mode,act,hud=null){
+ const x=hud?.x??250,y=hud?.y??176,w=hud?.size??400,h=w*.21,copy=modeCopy(mode),targetWild=mode!=='wild';
+ themedCTA(scene,x,y,w,h,copy.cta,{
+  art:'modeCTA',id:'button',icon:targetWild?'chaos_gate':'b_strawberry',
+  glow:targetWild?0xe9a4ff:0xb8ed8c,depth:43,action:'mode',actionId:'button',callback:act
+ });
 }
 function drawModePortal(scene,p,mode,act){
- const {x,y,hit}=p,py=y-14,copy=modeCopy(mode);
- const ring=scene.add.graphics().setDepth(5).setData({routeArt:'modePortal'});
- ring.fillStyle(0x25112f,.62).fillEllipse(x,py,151,117);
- ring.fillStyle(0x672c93,.94).fillEllipse(x,py,137,105);
- ring.fillStyle(0x331646,.97).fillEllipse(x,py,108,76);
- ring.lineStyle(7,0xf5c46e,.98).strokeEllipse(x,py,143,110);
- ring.lineStyle(3,0xf7a4ff,.92).strokeEllipse(x,py,113,80);
- const aura=scene.add.graphics().setPosition(x,py).setDepth(4.5);
- aura.lineStyle(12,0xec99ff,.30).strokeEllipse(0,0,158,124);
- scene.tweens.add({targets:aura,alpha:{from:.55,to:1},scale:{from:.95,to:1.06},duration:950,yoyo:true,repeat:-1,ease:'Sine.inOut'});
- label(scene,x,py,'✦',66,'#ffeab0').setDepth(6);
- const text=badge(scene,x,y+48,copy.portal,25,'#4e275e').setDepth(6);
- text.setScale(Math.min(1,hit.hw*1.91/Math.max(1,text.width)));
+ const {x,y,hit}=p,copy=modeCopy(mode),targetWild=mode!=='wild';
+ const layout=portalArtwork(scene,p,targetWild?0xf1adff:0xd9ff9d,true,{routeArt:'modePortal'});
+ // A real berry motif distinguishes the forest-switch portal from level navigation arrows.
+ fit(scene.add.image(x,layout.py,targetWild?'b_blackberry':'b_strawberry'),layout.w*.32,layout.h*.42).setDepth(5.8).setData({routeArt:'modePortalIcon'});
+ portalPlaque(scene,p,layout,copy.portal,'modePortal','near-level2');
  tap(scene,x,y,hit.hw*2,hit.hh*2,'mode','near-level2',act,9);
 }
 function switchPreviewMode(scene,view){
@@ -442,10 +539,11 @@ function mount(scene,view,{Campaign,mobile=false,switchMap=null}){
  const released=map.levels.length>0;
  const mockCount=Math.min(5,Math.max(1,Math.floor(map.levels.length/3)));
  const range=view.demo?'макет 41–60':released?map.first+'–'+map.last:'Скоро';
- const text=(view.preview?'Обзор '+(view.previewIndex+1)+'/5  ·  ':'')+map.title+'  ·  '+range;
- locationRibbon(scene,text);
+ const topPreview=view.preview&&['border','valley','magic','wildwood'].includes(map.id);
+ const text=topPreview?'Обзор '+(view.previewIndex+1)+'/5  ·  '+(view.demo?range:map.title):map.title+'  ·  '+range;
+ locationRibbon(scene,text,map.hud?.subtitle);
  const changeMode=view.preview?()=>switchPreviewMode(scene,view):typeof switchMap==='function'?()=>switchMap():null;
- drawModeCTA(scene,map.mode,changeMode);
+ drawModeCTA(scene,map.mode,changeMode,map.hud?.mode);
  if(g.modePortal)drawModePortal(scene,g.modePortal,map.mode,changeMode);
  drawLinks(scene,g.level);
  g.level.forEach((p,i)=>{
@@ -488,16 +586,22 @@ function mount(scene,view,{Campaign,mobile=false,switchMap=null}){
   });
  }
  if(view.preview){
-  badge(scene,W/2,957,view.demo?'Макет: уровни не игровые':'Обзор: прогресс не меняется',22).setDepth(55);
-  const changer=(x,d,labelText)=>{
-   badge(scene,x,1006,labelText,34,'#442962ef').setDepth(55);
-   tap(scene,x,1006,430,92,'preview',d,()=>move(scene,view,d,Campaign),56);
+  const changer=(x,y,w,h,d,copy)=>{
+   themedCTA(scene,x,y,w,h,copy,{art:'previewCTA',id:d,icon:'ui_back',iconSide:d,flip:d>0,depth:55,action:'preview',actionId:d,callback:()=>move(scene,view,d,Campaign),plaqueKey:w<300?'btn':'plevel'});
   };
-  changer(576,-1,'‹  Предыдущий фон');changer(1360,1,'Следующий фон  ›');
+  if(topPreview){
+   // These owner maps place levels at the lower edge. Use only the free top-right preview area.
+   changer(1370,78,250,84,-1,'Назад');changer(1650,78,250,84,1,'Далее');
+  }else{
+   const noteText=(view.demo?'Макет: уровни не игровые':'Обзор '+(view.previewIndex+1)+'/5 · без сохранения');
+   woodPlaque(scene,W/2,957,330,38,53,'wood_flat',{routeArt:'previewNote'});
+   fitMapText(label(scene,W/2,957,noteText,23,'#fff2c8',{stroke:'#61331d',strokeThickness:3}).setDepth(55),312,32);
+   changer(576,1006,430,92,-1,'Предыдущий фон');changer(1360,1006,430,92,1,'Следующий фон');
+  }
   if(!released)badge(scene,W/2,475,'Уровни этой локации ещё не добавлены',35).setDepth(15);
  }
  arrival(scene,g,view);
  return g;
 }
-return {SHEETS,BY_MODE,PREVIEW_ORDER,configuredPage,activePages,clampPage,previewRequested,prepare,preload,geometry,mapBackground,mount};
+return {SHEETS,BY_MODE,PREVIEW_ORDER,OWNER_LAYOUT,OWNER_ADJUSTMENTS,OWNER_MODE_PORTALS,MAP_BOTTOM_SAFE,MAP_EDGE_SAFE,footerLayout,hudHitBoxes,configuredPage,activePages,clampPage,previewRequested,prepare,preload,geometry,mapBackground,mount};
 });

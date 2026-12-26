@@ -67,29 +67,42 @@ for(const mode of ['calm','wild']){
 function pointNear(q,anchor,label){
  assert.ok(Math.abs(q.x-anchor[0]*1920)<1e-5&&Math.abs(q.y-anchor[1]*1080)<1e-5,label+' stays at its authored terrain anchor');
 }
+const ownerFile=path.join(__dirname,'../data/maps/owner-layout-20261226.json');
+const ownerRaw=JSON.parse(fs.readFileSync(ownerFile,'utf8'));
+assert.equal(fs.statSync(ownerFile).size,11554,'verbatim owner export bytes');
+assert.equal(ownerRaw.base,'69296705d0f20606b80231796ae6ac73fa3a476a');
+assert.equal(JSON.stringify(R.OWNER_LAYOUT),JSON.stringify(ownerRaw.mapLayouts),'exact source exported coordinates retained');
+const samePoint=(q,o,message)=>{assert.ok(Math.abs(q.x-o.x)<1e-5&&Math.abs(q.y-o.y)<1e-5,message);assert.equal(q.size,o.size,message+' visual size untouched')};
+const collides=(a,b)=>Math.abs(a.x-b.x)<a.hw+b.hw+4-1e-7&&Math.abs(a.y-b.y)<a.hh+b.hh+4-1e-7;
 for(const map of Object.keys(R.SHEETS)){
  const p=R.configuredPage(map,C);
  if(map==='valley'){p.demo=true;p.levels=Array.from({length:20},(_,i)=>41+i);p.last=60;}
  const desktop=R.geometry(p,false,C),touch=R.geometry(p,true,C);
  const flatten=g=>[...g.level,...g.chests,...Object.values(g.portals),...(g.modePortal?[g.modePortal]:[])];
- const coordinates=g=>flatten(g).map(q=>[q.x,q.y]);
- assert.deepEqual(coordinates(desktop),coordinates(touch),map+' same terrain anchors at both viewport sizes');
+ const coordinates=g=>flatten(g).map(q=>[q.x,q.y,q.size,q.hit.hw,q.hit.hh]);
+ const expected=key=>({...ownerRaw.mapLayouts[map][key],...R.OWNER_ADJUSTMENTS[map]?.[key]});
+ assert.deepEqual(coordinates(desktop),coordinates(touch),map+' same terrain anchors, touch areas and visual sizes on both devices');
+ for(const k of ['header','subtitle','mode'])assert.equal(JSON.stringify(p.hud[k]),JSON.stringify(ownerRaw.mapLayouts[map]['hud:'+k]),map+' exact HUD placement');
  for(const g of [desktop,touch]){
   const hits=flatten(g).map(o=>area(o.hit));
   assert.equal(g.level.length,p.levels.length);
   assert.equal(g.chests.length,p.demo?4:C.CHESTS[p.mode].filter(n=>p.levels.includes(n)).length);
   hits.forEach((a,i)=>{
-   assert.ok(a.x-a.hw>0&&a.x+a.hw<1920&&a.y-a.hh>190&&a.y+a.hh<963,map+' safe canvas');
-   for(let j=0;j<i;j++)assert.ok(!touches(a,hits[j]),JSON.stringify({map,i,j}));
+   assert.ok(a.x-a.hw>=R.MAP_EDGE_SAFE-1e-6&&a.x+a.hw<=1920-R.MAP_EDGE_SAFE+1e-6&&a.y-a.hh>=R.MAP_EDGE_SAFE-1e-6&&a.y+a.hh<=R.MAP_BOTTOM_SAFE+1e-6,map+' safe canvas');
+   for(let j=0;j<i;j++)assert.ok(!collides(a,hits[j]),JSON.stringify({map,i,j}));
+   for(const hud of R.hudHitBoxes(p))assert.ok(!collides(a,hud),JSON.stringify({map,i,hud}));
   });
   for(const [i,l] of g.level.entries()){
-   assert.ok(l.size>=84,map+' touch size readable');pointNear(l,p.route[i],map+' level '+l.n);
+   assert.ok(l.hit.hw*2>=96,map+' independent minimum level touch size');pointNear(l,p.route[i],map+' level '+l.n);samePoint(l,expected('level:'+l.n),map+' level '+l.n);
   }
-  for(const c of g.chests){assert.equal(c.hit.hw*2,160);assert.equal(c.hit.hh*2,154);pointNear(c,p.chestAnchors[c.n],map+' chest '+c.n);}
-  for(const [d,portal] of Object.entries(g.portals))pointNear(portal,d==='-1'?p.start:p.end,map+' portal '+d);
-  if(p.modePortal){assert.ok(g.modePortal);pointNear(g.modePortal,p.modePortal,map+' mode portal');assert.ok(Math.hypot(g.modePortal.x-g.level[1].x,g.modePortal.y-g.level[1].y)<240,map+' mode portal near level 2');}
+  for(const c of g.chests){assert.ok(c.hit.hw*2>=120);pointNear(c,p.chestAnchors[c.n],map+' chest '+c.n);samePoint(c,expected('chest:'+c.n),map+' chest '+c.n);}
+  for(const [d,portal] of Object.entries(g.portals)){assert.ok(portal.hit.hw*2>=150);pointNear(portal,d==='-1'?p.start:p.end,map+' portal '+d);samePoint(portal,expected('portal:'+d),map+' portal '+d);}
+  if(p.modePortal){assert.ok(g.modePortal);pointNear(g.modePortal,p.modePortal,map+' mode portal');samePoint(g.modePortal,R.OWNER_MODE_PORTALS[map],map+' added mode portal');assert.ok(Math.hypot(g.modePortal.x-g.level[1].x,g.modePortal.y-g.level[1].y)<280,map+' mode portal near level 2');}
  }
 }
+assert.equal(R.footerLayout({id:'border'}).royal.y,775);assert.equal(R.footerLayout({id:'border'}).timer.y,290);
+assert.equal(R.footerLayout({id:'magic'}).royal.y,900);assert.equal(R.footerLayout({id:'magic'}).lives.x,770);assert.equal(R.footerLayout({id:'magic'}).timer.x,1170);
+assert.equal(R.footerLayout({id:'wildwood'}).shop.y,230);
 assert.equal(R.prepare(C,'?mapPreview=1').preview,false,'query alone cannot enter preview');
 assert.equal(R.clampPage(1,20,C),0,'map 2 locked until level 20 cleared');
 assert.equal(R.clampPage(1,21,C),1,'map 2 available after level 20 cleared');

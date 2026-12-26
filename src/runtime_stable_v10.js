@@ -10,6 +10,27 @@ const TOUCH_SCALE=MOBILE_LAYOUT?1.35:1;
 const FONT='Arial Rounded MT Bold, Trebuchet MS, Arial, sans-serif';
 const pause=ms=>window.BerriesLifecycle.wait(ms);
 const fit=(img,maxW,maxH)=>{const s=Math.min(maxW/img.width,maxH/img.height);img.setScale(s);return img};
+// The paid shop is available only through a real purchasing adapter. Preserve
+// its original UI when supported; the SDK-free build has no misleading plus.
+const royalShopAvailable=()=>window.BerriesPlatform?.capabilities?.purchases===true;
+function currencyPlaque(scene,kind,x,y,w,h,depth){
+  const paid=royalShopAvailable(),texture=kind==='coins'?'pcoins':'plives';
+  if(paid)return {panel:fit(scene.add.image(x,y,texture),w,h).setDepth(depth),paid:true,textColor:'#57301d'};
+  const panel=fit(scene.add.image(x,y,'plevel'),w,h).setDepth(depth);
+  if(kind==='coins')fit(scene.add.image(x-panel.displayWidth*.34,y,'ui_coin'),h*.86,h*.86).setDepth(depth+.5);
+  else{
+    // Crop only the existing illustrated heart and foliage, never the paid plus.
+    const heart=scene.add.image(x-panel.displayWidth*.43,y,'plives').setOrigin(0,.5).setDepth(depth+.5);
+    const cropW=Math.floor(heart.width*.365),cropH=heart.height;
+    heart.setScale(Math.min(panel.displayWidth*.32/cropW,h*.92/cropH));
+    heart.setCrop(0,0,cropW,cropH);
+  }
+  return {panel,paid:false,textColor:'#fff4cf'};
+}
+function currencyPlus(scene,panel,depth){
+  if(!royalShopAvailable())return null;
+  return scene.add.zone(panel.x+panel.displayWidth*.39,panel.y,panel.displayWidth*.22,panel.displayHeight*.9).setDepth(depth).setInteractive({useHandCursor:true}).on('pointerdown',()=>scene.openPaidShop());
+}
 
 // Full lives on entry stay hidden; a newly restored fifth life displays briefly.
 function lifeTimer(scene,panel,text){
@@ -404,12 +425,11 @@ function install(){
     fit(this.add.image(960,73,'plevel'),610,140).setDepth(18);
     label(960,70,this.berryMode==='wild'?'Хаос · '+this.no:window.BerriesI18n.t('hud.level',{level:this.no}),42);
     let save=Campaign.read();
-    const coinPanel=fit(this.add.image(300,77,'pcoins'),380,104).setDepth(18).setInteractive({useHandCursor:true});
-    this.coinText=label(310,77,String(save.coins||0),32,'#57301d');
-    coinPanel.disableInteractive();
-    this.add.zone(coinPanel.x+coinPanel.displayWidth*.39,coinPanel.y,coinPanel.displayWidth*.22,coinPanel.displayHeight*.9).setDepth(21).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openPaidShop());
-    const lifePanel=fit(this.add.image(1610,77,'plives'),380,104).setDepth(18).setInteractive({useHandCursor:true});
-    this.lifeText=label(1627,84,String(Campaign.read().lives),32,'#57301d');
+    const coinHud=currencyPlaque(this,'coins',300,77,380,104,18),coinPanel=coinHud.panel;
+    this.coinText=label(310,77,String(save.coins||0),32,coinHud.textColor);
+    currencyPlus(this,coinPanel,21);
+    const lifeHud=currencyPlaque(this,'lives',1610,77,380,104,18),lifePanel=lifeHud.panel;
+    this.lifeText=label(1627,84,String(Campaign.read().lives),32,lifeHud.textColor);
     const clockX=1610,clockY=172;
     this.lifeClockPanel=fit(this.add.image(clockX,clockY,'time_panel'),340,112).setDepth(17);
     this.lifeClock=label(clockX+this.lifeClockPanel.displayWidth*.11,clockY+this.lifeClockPanel.displayHeight*.04,'',21);
@@ -417,8 +437,7 @@ function install(){
     this.refreshLifeDisplay=()=>{this.lifeText.setText(String(Campaign.read().lives));updateClock()};
     this.refreshLifeDisplay();
     this.time.addEvent({delay:1000,loop:true,callback:()=>this.refreshLifeDisplay()});
-    lifePanel.disableInteractive();
-    this.add.zone(lifePanel.x+lifePanel.displayWidth*.39,lifePanel.y,lifePanel.displayWidth*.22,lifePanel.displayHeight*.9).setDepth(21).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openPaidShop());
+    currencyPlus(this,lifePanel,21);
     wood(300,180,300,88);this.mt=label(300,180,'',29);
     this.st=null;
     backOnly(72,74,()=>{window.BerriesPlatform?.gameplayStop?.();this.scene.start('Map')});
@@ -1224,12 +1243,13 @@ function install(){
       const switchMap=()=>{if(Campaign.setMode(chaos?'calm':'wild'))this.scene.restart();};
       if(this._routeMap)window.BerriesRouteMap.mapBackground(this,this._routeMap);
       else this.add.image(W/2,H/2,chaos?'map_wild':'mapbg').setDisplaySize(W,H);
-      fit(this.add.image(W/2,this._routeMap?77:100,'map_header_levels'),this._routeMap?500:560,this._routeMap?132:175).setDepth(8);
+      const header=this._routeMap?.map.hud?.header;
+      const headerWidth=header?.size??(this._routeMap?500:560);
+      fit(this.add.image(header?.x??W/2,header?.y??(this._routeMap?77:100),'map_header_levels'),headerWidth,this._routeMap?headerWidth*132/500:175).setDepth(8);
 
-      const topCoinPanel=fit(this.add.image(250,72,'pcoins'),400,108).setDepth(40).setInteractive({useHandCursor:true});
-      const topCoinText=this.add.text(264,72,'',{fontFamily:FONT,fontSize:'31px',fontStyle:'bold',color:'#57301d',align:'center'}).setOrigin(.5).setDepth(41);
-      topCoinPanel.disableInteractive(); // Plus reserved for the forthcoming royal shop.
-      if(!this._routeMap?.preview)this.add.zone(topCoinPanel.x+topCoinPanel.displayWidth*.39,topCoinPanel.y,topCoinPanel.displayWidth*.22,topCoinPanel.displayHeight*.9).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openPaidShop());
+      const topCoinHud=currencyPlaque(this,'coins',250,72,400,108,40),topCoinPanel=topCoinHud.panel;
+      const topCoinText=this.add.text(264,72,'',{fontFamily:FONT,fontSize:'31px',fontStyle:'bold',color:topCoinHud.textColor,align:'center',stroke:topCoinHud.paid?'#fff4d5':'#63351e',strokeThickness:topCoinHud.paid?1:4}).setOrigin(.5).setDepth(41);
+      if(!this._routeMap?.preview)currencyPlus(this,topCoinPanel,42);
       this.updateHud=()=>topCoinText.setText(String(Campaign.read().coins));
       this.updateHud();
 
@@ -1291,19 +1311,22 @@ function install(){
           this.add.text(560,72,'?',{fontFamily:FONT,fontSize:'54px',fontStyle:'bold',color:'#fff4ca',stroke:'#38203d',strokeThickness:4}).setOrigin(.5).setDepth(44);
           this.add.zone(560,72,112*TOUCH_SCALE,112*TOUCH_SCALE).setDepth(45).setData({routeAction:'help'}).setInteractive({useHandCursor:true}).on('pointerdown',()=>window.BerriesOnboarding?.openHelp(this));
         }
-        const royalShop=fit(this.add.image(250,1006,'panel_king_shop'),520,140).setDepth(40).setInteractive({useHandCursor:true});
-        royalShop.on('pointerdown',()=>this.openPaidShop());
-        const mapLivesPanel=fit(this.add.image(710,1006,'plives'),420,126).setDepth(40);
-        this.add.zone(mapLivesPanel.x+mapLivesPanel.displayWidth*.39,mapLivesPanel.y,mapLivesPanel.displayWidth*.22,mapLivesPanel.displayHeight*.9).setDepth(43).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openPaidShop());
-        const timerPanel=fit(this.add.image(1100,1006,'time_panel'),390,140).setDepth(40);
-        fit(this.add.image(1640,1006,'shop_plaque_new'),520,140).setDepth(40);
-        const lives=this.add.text(727,1014,'',{fontFamily:FONT,fontStyle:'bold',color:'#57301d',align:'center',fontSize:'28px'}).setOrigin(.5).setDepth(41);
+        const footer=window.BerriesRouteMap?.footerLayout?.(this._routeMap?.map)||{royal:{x:250,y:1006},lives:{x:710,y:1006},timer:{x:1100,y:1006},shop:{x:1640,y:1006}};
+        if(royalShopAvailable()){
+          const royalShop=fit(this.add.image(footer.royal.x,footer.royal.y,'panel_king_shop'),footer.royal.w??520,footer.royal.h??140).setDepth(40).setInteractive({useHandCursor:true});
+          royalShop.on('pointerdown',()=>this.openPaidShop());
+        }
+        const mapLifeHud=currencyPlaque(this,'lives',footer.lives.x,footer.lives.y,footer.lives.w??396,footer.lives.h??126,40),mapLivesPanel=mapLifeHud.panel;
+        currencyPlus(this,mapLivesPanel,43);
+        const timerPanel=fit(this.add.image(footer.timer.x,footer.timer.y,'time_panel'),390,140).setDepth(40);
+        fit(this.add.image(footer.shop.x,footer.shop.y,'shop_plaque_new'),520,140).setDepth(40);
+        const lives=this.add.text(footer.lives.x+17,footer.lives.y+8,'',{fontFamily:FONT,fontStyle:'bold',color:mapLifeHud.textColor,align:'center',fontSize:'28px',stroke:mapLifeHud.paid?'#fff4d5':'#63351e',strokeThickness:mapLifeHud.paid?1:4}).setOrigin(.5).setDepth(41);
         const timer=this.add.text(timerPanel.x+.11*timerPanel.displayWidth,timerPanel.y+.04*timerPanel.displayHeight,'',{...footerStyle,fontSize:'21px'}).setOrigin(.5).setDepth(41);
-        const shop=this.add.text(1693,1006,'',{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
-        this.add.zone(1640,1006,520,140).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openShop());
+        const shop=this.add.text(footer.shop.x+53,footer.shop.y,'',{...footerStyle,fontSize:'28px'}).setOrigin(.5).setDepth(41);
+        this.add.zone(footer.shop.x,footer.shop.y,520,140).setDepth(42).setInteractive({useHandCursor:true}).on('pointerdown',()=>this.openShop());
         const refreshTimer=lifeTimer(this,timerPanel,timer);
         let pending=false;
-        const lifeAd=this.add.zone(1100,1006,390,140).setDepth(42).on('pointerdown',async()=>{
+        const lifeAd=this.add.zone(footer.timer.x,footer.timer.y,390,140).setDepth(42).on('pointerdown',async()=>{
           const platform=window.BerriesPlatform;
           if(pending||Campaign.read().lives>=Campaign.MAX_LIVES||!platform?.canRewardedLife||platform.rewardedCooldownRemaining())return;
           pending=true;lifeAd.disableInteractive();timer.setText(window.BerriesI18n.t('common.loading'));
